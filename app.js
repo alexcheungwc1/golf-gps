@@ -10,7 +10,7 @@ const ICON = { courses: svg('M6 21V3l12 5-12 5'), rounds: svg('M9 6h11M9 12h11M9
 
 // ---------- saved data (this phone only) ----------
 const BAG = [['Driver', 230], ['3 Wood', 210], ['5 Wood', 195], ['4 Iron', 180], ['5 Iron', 170], ['6 Iron', 160], ['7 Iron', 150], ['8 Iron', 140], ['9 Iron', 130], ['Pitching Wedge', 115], ['Gap Wedge', 100], ['Sand Wedge', 85], ['Lob Wedge', 65]].map(([name, yd]) => ({ name, yd }));
-const db = Object.assign({ bag: BAG, rounds: [], active: null, custom: [], pars: {}, ratings: {}, all: false, loc: null }, read());
+const db = Object.assign({ bag: BAG, rounds: [], active: null, custom: [], pars: {}, ratings: {}, all: false, loc: null, auto: false }, read());
 function read() { try { return JSON.parse(localStorage.getItem('freebirdie')) || {}; } catch { return {}; } }
 function save() { try { localStorage.setItem('freebirdie', JSON.stringify(db)); return true; } catch { toast('Could not save. Storage on this phone is full.'); return false; } }
 
@@ -75,10 +75,18 @@ function tracked() {
   for (const r of [...db.rounds, ...(db.active ? [db.active] : [])]) for (const h of r.holes) shotYards(h).forEach((y, i) => { if (y) (m[h.shots[i].club] ||= []).push(y); });
   return m;
 }
-const median = a => { a = [...a].sort((x, y) => x - y); const i = a.length >> 1; return a.length % 2 ? a[i] : (a[i - 1] + a[i]) / 2; };
+const { median } = G;
+// Returns a short list of what changed, e.g. ['Driver 241 yd'].
+function autoBag() {
+  if (!db.auto) return [];
+  const t = tracked(), out = [];
+  for (const c of db.bag) { const y = G.autoYards(t[c.name] || []); if (y && y !== c.yd) { c.yd = y; out.push(`${c.name} ${y} yd`); } }
+  if (out.length) save();
+  return out;
+}
 function bagPage() {
   const t = tracked();
-  return `<h1>My Bag</h1><p>How far you normally hit each club. These drive the club suggestions, so change them to your own numbers.</p><h2>Clubs, in yards</h2><div class="card wide">${db.bag.map((c, i) => { const s = t[c.name]; return `<div class="row"><span class="pair"><b>${esc(c.name)}</b>${s ? `<span class="dim sub">Tracked: ${rd(median(s))} yd over ${s.length} shot${s.length > 1 ? 's' : ''}</span>` : ''}</span>${s?.length > 2 && rd(median(s)) !== c.yd ? `<button class="link" data-a="use" data-v="${i}">Use</button>` : ''}<input class="num" type="number" inputmode="numeric" min="0" max="400" data-club="${i}" aria-label="${esc(c.name)} yards" value="${c.yd}"><button class="sq" data-a="delclub" data-v="${i}" aria-label="Remove ${esc(c.name)}">${ICON.close}</button></div>`; }).join('')}</div><div class="bar"><input id="newclub" maxlength="24" placeholder="Add a club, e.g. 7 Wood" aria-label="New club name"><button class="btn" data-a="addclub">Add</button></div>`;
+  return `<h1>My Bag</h1><p>How far you normally hit each club. These drive the club suggestions, so change them to your own numbers.</p><div class="card"><button class="row" role="switch" aria-checked="${db.auto}" data-a="auto"><span class="pair"><b>Automatic updates</b><span class="dim sub">Updates a club after each round, once you've tracked ${G.AUTO_SHOTS} shots with it.</span></span><span class="switch"></span></button></div><h2>Clubs, in yards</h2><div class="card wide">${db.bag.map((c, i) => { const s = t[c.name], on = db.auto && G.autoYards(s || []) != null; return `<div class="row"><span class="pair"><b>${esc(c.name)}</b>${s ? `<span class="dim sub">Tracked: ${rd(median(s))} yd over ${s.length} shot${s.length > 1 ? 's' : ''}</span>` : ''}${on ? '<span class="dim sub">Updates automatically</span>' : db.auto && s ? `<span class="dim sub">${G.AUTO_SHOTS - Math.min(G.AUTO_SHOTS - 1, s.length)} more to update automatically</span>` : ''}</span>${!on && s?.length > 2 && rd(median(s)) !== c.yd ? `<button class="link" data-a="use" data-v="${i}">Use</button>` : ''}<input class="num" type="number" inputmode="numeric" min="0" max="400" data-club="${i}" aria-label="${esc(c.name)} yards" value="${c.yd}" ${on ? 'disabled' : ''}><button class="sq" data-a="delclub" data-v="${i}" aria-label="Remove ${esc(c.name)}">${ICON.close}</button></div>`; }).join('')}</div><div class="bar"><input id="newclub" maxlength="24" placeholder="Add a club, e.g. 7 Wood" aria-label="New club name"><button class="btn" data-a="addclub">Add</button></div>`;
 }
 // ---------- handicap ----------
 const rateKey = (course, tee) => `${course}|${tee || ''}`;
@@ -383,7 +391,8 @@ const act = {
   holes: () => cardSheet(R()),
   menu: () => sheet(`<h3>${esc(R().name)}</h3><div class="btns col"><button class="btn" data-a="holes">Scorecard</button><button class="btn" data-a="leave">Leave and resume later</button><button class="btn go" data-a="finish">Finish round</button><button class="btn bad" data-a="discard">Discard round</button></div>`),
   leave: () => { close(); closeRound(); },
-  finish: () => { if (!total(R()).n) return toast('Enter at least one score first.'); const { i, wind, ...r } = R(); db.rounds.push(r); db.active = null; save(); tab = 'rounds'; closeRound(); cardSheet(r, db.rounds.length - 1); },
+  finish: () => { if (!total(R()).n) return toast('Enter at least one score first.'); const { i, wind, ...r } = R(); db.rounds.push(r); db.active = null; save(); const ch = autoBag(); tab = 'rounds'; closeRound(); cardSheet(r, db.rounds.length - 1); if (ch.length) toast(`Bag updated: ${ch.join(', ')}`); },
+  auto: () => { db.auto = !db.auto; save(); const ch = autoBag(); page(); $('[data-a=auto]').focus(); if (ch.length) toast(`Bag updated: ${ch.join(', ')}`); },
   discard: () => confirmSheet('Discard this round?', 'Its scores and shots will be deleted.', 'discard2', '', 'Discard'), discard2: () => { db.active = null; save(); close(); closeRound(); },
   wind: () => sheet(`<h3>Wind</h3><p>Adjusts "plays like" for roughly a 10 mph wind.</p><div class="chips">${Object.keys(WIND).map(k => `<button class="chip ${R().wind === k ? 'on' : ''}" data-a="setwind" data-v="${k}">${{ calm: 'Calm or across', into: 'Into you', help: 'Helping' }[k]}</button>`).join('')}</div>`),
   setwind: v => { R().wind = v; save(); close(); refresh(); },
@@ -404,7 +413,7 @@ const act = {
   delclub: i => { if (db.bag.length < 2) return toast('Keep at least one club.'); db.bag.splice(i, 1); save(); page(); },
   addclub: () => { const n = $('#newclub').value.trim(); if (!n) return; if (db.bag.some(c => c.name.toLowerCase() === n.toLowerCase())) return toast('That club is already in your bag.'); db.bag.push({ name: n, yd: 150 }); save(); page(); },
   export: async () => {
-    const f = new File([JSON.stringify({ bag: db.bag, rounds: db.rounds, ratings: db.ratings, pars: db.pars })], `free-birdie-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
+    const f = new File([JSON.stringify({ bag: db.bag, rounds: db.rounds, ratings: db.ratings, pars: db.pars, auto: db.auto })], `free-birdie-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
     if (navigator.canShare?.({ files: [f] }) && matchMedia('(pointer:coarse)').matches) return navigator.share({ files: [f] }).catch(() => {});
     const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   },
@@ -414,7 +423,7 @@ const act = {
       let d; try { d = JSON.parse(await i.files[0].text()); } catch { /* handled below */ }
       if (!validBackup(d)) return toast('That file is not a Free Birdie backup.');
       const have = new Set(db.rounds.map(r => r.date)), fresh = d.rounds.filter(r => !have.has(r.date));
-      db.rounds = [...db.rounds, ...fresh].sort((a, b) => a.date - b.date); db.bag = d.bag;
+      db.rounds = [...db.rounds, ...fresh].sort((a, b) => a.date - b.date); db.bag = d.bag; if (typeof d.auto === 'boolean') db.auto = d.auto;
       for (const [k, v] of Object.entries(d.ratings || {})) if (HC.validRating(v)) db.ratings[k] = { cr: +v.cr, slope: +v.slope };
       for (const [k, v] of Object.entries(d.pars || {})) for (const [n, p] of Object.entries(v || {})) if ([3, 4, 5].includes(p)) (db.pars[k] ||= {})[+n] = p;
       save(); page(); toast(`Added ${fresh.length} rounds and restored your bag.`);

@@ -55,6 +55,10 @@ p,.dim{color:var(--dim)}
 .row>svg{color:var(--dim);width:20px;height:20px}
 
 /* Controls */
+.switch{flex:none;width:48px;height:32px;padding:var(--s1);border-radius:var(--r-full);background:var(--dim);transition:background .2s}
+.switch::before{content:"";display:block;width:24px;height:24px;border-radius:var(--r-full);background:var(--card);transition:transform .2s}
+[aria-checked=true] .switch{background:var(--accent)}
+[aria-checked=true] .switch::before{transform:translateX(16px)}
 .btn,.chip{min-height:var(--tap);padding:var(--s3) var(--s4);border-radius:var(--r-control);background:var(--fill);font-weight:600;white-space:nowrap}
 .btn.go,.chip.on{background:var(--accent);color:var(--on-accent)}
 .btn.bad,.link.bad{color:var(--bad)}

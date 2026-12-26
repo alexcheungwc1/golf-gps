@@ -270,3 +270,13 @@ export function fillPar(c, fixes = {}) {
   c.par = par(c.holes); c.est = c.holes.some(h => h.est);
   return c;
 }
+
+// Automatic bag distance: needs AUTO_SHOTS tracked shots with one club, oldest first. Uses the
+// latest AUTO_SHOTS, drops punch-outs and GPS slips (30% off the middle value), then takes the median.
+export const AUTO_SHOTS = 50;
+export const median = a => { a = [...a].sort((x, y) => x - y); const i = a.length >> 1; return a.length % 2 ? a[i] : (a[i - 1] + a[i]) / 2; };
+export function autoYards(shots) {
+  const a = shots.filter(y => y > 0 && y <= 400); if (a.length < AUTO_SHOTS) return null;
+  const last = a.slice(-AUTO_SHOTS), m = median(last);
+  return Math.round(median(last.filter(y => y >= m * .7 && y <= m * 1.3)));
+}

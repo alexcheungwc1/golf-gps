@@ -59,3 +59,12 @@ test('missing pars are estimated, flagged and correctable', () => {
   const c = G.fillPar(structuredClone(courses.find(c => c.name.startsWith('Buchanan')))); assert.ok(c.est && c.par >= 27);
   assert.equal(G.fillPar(c, { 1: 5 }).holes[0].par, 5); assert.equal(c.holes[0].est, undefined);
 });
+
+test('automatic bag distance waits for 50 shots, uses the latest 50 and ignores odd ones', () => {
+  const n = (k, y) => Array(k).fill(y);
+  assert.equal(G.autoYards(n(49, 150)), null);
+  assert.equal(G.autoYards(n(50, 150)), 150);
+  assert.equal(G.autoYards([...n(80, 150), ...n(50, 160)]), 160);
+  assert.equal(G.autoYards([...n(24, 40), ...n(13, 150), ...n(13, 154)]), 152);
+  assert.equal(G.autoYards([...n(49, 150), 5000]), null);
+});
