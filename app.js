@@ -300,7 +300,8 @@ function origin() {
   return { p: H().line[0], src: 'tee', msg: gps ? `You're ${(G.dist(gps.p, H().line[0]) / 1609.34).toFixed(1)} mi away. Showing from the tee` : (gpsErr || 'Finding you') + (gpsErr.includes('blocked') ? '' : '. Showing from the tee') };
 }
 const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-function put(k, at, html) { const m = mk[k]; if (!m) return; if (!at) return m.remove(); if (html != null) m.getElement().innerHTML = html; m.setLngLat(at).addTo(map); }
+// addTo() removes and re-adds a marker, which would cut off a drag, so only add it when it is not on the map.
+function put(k, at, html) { const m = mk[k]; if (!m) return; if (!at) return m.remove(); if (html != null) m.getElement().innerHTML = html; m.setLngLat(at); if (!m.getElement().isConnected) m.addTo(map); }
 
 function refresh() {
   if ($('#round').hidden || !course) return;
@@ -325,7 +326,7 @@ function refresh() {
   const pts = [...s.shots.map(x => x.at), ...(s.end ? [s.end] : [])];
   map.getSource('lines').setData(fc([...(g.on ? [] : [lineF([me, target], 'aim')]), ...(atPin || g.on ? [] : [lineF([target, h.gc], 'aim')]), ...(pts.length > 1 ? [lineF(pts, 'shot')] : [])]));
   put('pin', h.gc);
-  put('me', me); mk.me.setDraggable(o.src !== 'gps'); mk.me.getElement().className = mk.me.getElement().className.replace(/ man\b/, '') + (o.src === 'gps' ? '' : ' man');
+  put('me', me); if (mk.me.isDraggable() !== (o.src !== 'gps')) mk.me.setDraggable(o.src !== 'gps'); mk.me.getElement().className = mk.me.getElement().className.replace(/ man\b/, '') + (o.src === 'gps' ? '' : ' man');
   put('tgt', g.on ? null : target); put('d1', g.on ? null : mid(me, target), rd(d1)); put('d2', atPin || g.on ? null : mid(target, h.gc), rd(d2));
   if (hz) { const y = G.hazardYards(me, hz.r); put('haz', G.centroid(hz.r), `${hz.k === 'water' ? 'Water' : 'Bunker'}<br>Reach <b>${rd(y.reach)}</b> Carry <b>${rd(y.carry)}</b>`); } else put('haz', null);
 }
