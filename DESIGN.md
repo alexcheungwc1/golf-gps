@@ -51,6 +51,8 @@ On the hole screen the map fills the window. Controls sit at the bottom in portr
 - Light and dark follow the phone. Light has the most contrast in direct sun.
 - Text is at least 4.5:1 on its own background.
 - Color is never the only signal: under-par scores are circled and over-par squared, and position status is written out.
+- The shot spread is a dashed white outline on the map, with any hazards inside it also named in words.
+- Green slope arrows show steepness by length as well as color, and the overall fall is written out.
 - Every sheet has a visible close button; tapping outside or pressing Escape also closes it.
 - Every icon-only button has a spoken label. Sheets take focus, block what is behind them, and give focus back.
 - Dragging always has a tap alternative: tap the map to aim. Reduced motion and increased contrast settings are respected.

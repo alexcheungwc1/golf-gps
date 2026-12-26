@@ -4,6 +4,9 @@ A free, personal golf GPS and scorecard that runs in a phone browser. No server,
 
 - `index.html`, `style.css`, `app.js`: the app
 - `core.js`: yardage maths and OpenStreetMap parsing
+- Live wind and temperature come from Open-Meteo (free for non-commercial use, no key). Only the course's rounded position is sent.
+- Green slopes come from the USGS 1 m lidar survey. Greens rebuilt since the survey, or with implausible readings, are left out.
+- `compass.js`: blind shot compass, with NOAA's World Magnetic Model to correct magnetic north to true north
 - `handicap.js`: the unofficial handicap estimate
 - `data/bay-area.json`: built-in Bay Area courses, mostly public. Others can be added from the app's search
 - `DESIGN.md`: the design rules every screen follows

@@ -34,6 +34,7 @@ h2{font-size:var(--t-sub);font-weight:600;color:var(--dim)}
 h3{font-size:var(--t-title2);font-weight:700;overflow-wrap:anywhere}
 p,.dim{color:var(--dim)}
 .sub{font-size:var(--t-sub)}
+.small a{color:inherit}
 .small{font-size:var(--t-foot)}
 .big{font-size:var(--t-title2);font-weight:700}
 .num,output,table,.big{font-variant-numeric:tabular-nums}
@@ -103,6 +104,7 @@ input.num{width:5rem;flex:none;text-align:center}
 #yard .pl b{color:var(--warn)}
 #tools{position:absolute;right:calc(var(--sr) + var(--s2));top:calc(var(--st) + var(--row) + var(--s4));display:grid;gap:var(--s3)}
 #tools button{min-width:4rem;min-height:var(--tap);padding:var(--s2);font-size:var(--t-foot);font-weight:600;line-height:1.2}
+#tools svg{margin:0 auto}
 #dock{position:absolute;left:calc(var(--sl) + var(--s2));right:calc(var(--sr) + var(--s2));bottom:calc(var(--sb) + var(--s2));padding:var(--s2) var(--s3) var(--s3);display:grid;gap:var(--s2)}
 #dock .btns{gap:var(--s2)}
 #dock .btn{padding:var(--s3) var(--s2)}
@@ -128,6 +130,14 @@ input.num{width:5rem;flex:none;text-align:center}
 .maplibregl-ctrl-attrib{font-size:11px;background:#121a15cc!important}
 .maplibregl-ctrl-attrib *{color:#fff!important}
 .maplibregl-ctrl-attrib-button{filter:invert(1)}
+
+/* Compass */
+#dial{width:min(100%,13rem);height:auto;margin:0 auto;stroke-width:4;color:var(--dim)}
+#dial g path{fill:var(--txt);stroke:none}
+#dial.on{color:var(--accent)}
+#dial.on g path{fill:var(--accent)}
+#cmp-word,#cmp-sub{text-align:center}
+#cmp-word{color:var(--txt)}
 
 /* Sheets */
 #shade{position:fixed;inset:0;background:#000a;z-index:8}

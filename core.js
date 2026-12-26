@@ -90,11 +90,17 @@ export function elevAt(p, hole) {
   const t = Math.max(0, Math.min(1, nearLine(p, hole.line).m / lineLen(hole.line))) * (e.length - 1), i = Math.min(e.length - 2, Math.floor(t));
   return e[i] + (e[i + 1] - e[i]) * (t - i);
 }
-// Rule-of-thumb adjustment: one yard per yard of climb, and roughly a 10 mph wind.
-export function playsLike(yd, from, to, hole, wind) {
-  const a = elevAt(from, hole), b = elevAt(to, hole);
-  return yd + (a == null ? 0 : (b - a) * YD) + yd * ({ into: 0.1, help: -0.05 }[wind] || 0);
+// Wind along a shot, in mph: positive is into you, and `side` is positive when it blows left to right.
+// `dir` is where the wind comes from, as weather reports give it.
+export function windOn(brg, wx) { const a = (wx.dir - brg) * RAD; return { head: wx.w * Math.cos(a), side: -wx.w * Math.sin(a) }; }
+// Rules of thumb, in yards: one per yard of climb; 1% per mph into the wind and 0.5% per mph helping;
+// 1% per 10 F away from 70 F. `wind` is live weather { w, dir, t }, or 'calm', 'into' or 'help' (10 mph).
+export function playsParts(yd, from, to, hole, wind) {
+  const a = elevAt(from, hole), b = elevAt(to, hole), live = wind && typeof wind === 'object';
+  const head = live ? windOn(bearing(from, to), wind).head : { into: 10, help: -10 }[wind] || 0;
+  return { slope: a == null ? 0 : (b - a) * YD, wind: yd * head * (head > 0 ? 0.01 : 0.005), temp: live ? yd * (70 - wind.t) / 1000 : 0 };
 }
+export function playsLike(yd, from, to, hole, wind) { const p = playsParts(yd, from, to, hole, wind); return yd + p.slope + p.wind + p.temp; }
 export function pickClub(yd, bag) {
   return bag.filter(c => c.yd > 0).reduce((b, c) => !b || Math.abs(c.yd - yd) < Math.abs(b.yd - yd) ? c : b, null);
 }
@@ -279,4 +285,102 @@ export function autoYards(shots) {
   const a = shots.filter(y => y > 0 && y <= 400); if (a.length < AUTO_SHOTS) return null;
   const last = a.slice(-AUTO_SHOTS), m = median(last);
   return Math.round(median(last.filter(y => y >= m * .7 && y <= m * 1.3)));
+}
+
+// ---------- shot spread ----------
+// How far right (+) or left (-) of the aim line a shot finished, in yards.
+export function offLine(at, aim, end) { const a = (bearing(at, end) - bearing(at, aim)) * RAD; return Math.cos(a) < 0.7 ? null : yards(at, end) * Math.sin(a); }
+export const SPREAD_SHOTS = 10;
+// Spread (one standard deviation, yards) of a club from its latest shots [{ y, off }]. Until there are
+// SPREAD_SHOTS aimed shots it is a rough 7% of the distance each way, marked `est`.
+export function spread(shots, yd) {
+  const all = shots.filter(s => s.off != null && s.y > 0 && s.y <= 400), m = all.length ? median(all.map(s => s.y)) : 0;
+  const a = all.filter(s => s.y >= m * .7 && s.y <= m * 1.3).slice(-AUTO_SHOTS);
+  if (a.length < SPREAD_SHOTS) return { side: yd * .07, long: yd * .07, bias: 0, est: true, n: a.length };
+  const sd = v => { const q = v.reduce((x, y) => x + y, 0) / v.length; return Math.max(yd * .02, Math.sqrt(v.reduce((x, y) => x + (y - q) ** 2, 0) / (v.length - 1))); };
+  return { side: sd(a.map(s => s.off)), long: sd(a.map(s => s.y)), bias: median(a.map(s => s.off)), est: false, n: a.length };
+}
+// Outline holding about 8 in 10 shots hit `yd` from `from` towards `aim`.
+export function spreadRing(from, aim, yd, sp) {
+  const b = bearing(from, aim) * RAD, k = Math.sqrt(-2 * Math.log(.2)) / YD, ring = [];
+  for (let i = 0; i < 36; i++) {
+    const t = i * Math.PI / 18, f = yd / YD + Math.cos(t) * sp.long * k, r = sp.bias / YD + Math.sin(t) * sp.side * k;
+    ring.push(toLL([f * Math.sin(b) + r * Math.cos(b), f * Math.cos(b) - r * Math.sin(b)], from));
+  }
+  return ring;
+}
+export function overlap(a, b) {
+  if (inRing(a[0], b) || inRing(b[0], a)) return true;
+  const x = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  return a.some((p, i) => { const q = a[(i + 1) % a.length]; return b.some((r, j) => { const s = b[(j + 1) % b.length]; return (x(p, q, r) > 0) !== (x(p, q, s) > 0) && (x(r, s, p) > 0) !== (x(r, s, q) > 0); }); });
+}
+
+// ---------- hole history ----------
+export function history(rounds, course, ref) {
+  const hs = rounds.filter(r => r.course === course).flatMap(r => r.holes.filter(h => h.ref === ref && h.s)); if (!hs.length) return null;
+  const pt = hs.filter(h => h.p != null), fw = k => hs.filter(h => h.fw === k).length;
+  return { n: hs.length, avg: hs.reduce((a, h) => a + h.s, 0) / hs.length, best: Math.min(...hs.map(h => h.s)), putts: pt.length ? pt.reduce((a, h) => a + h.p, 0) / pt.length : null, left: fw('left'), hit: fw('hit'), right: fw('right') };
+}
+
+// ---------- green slope ----------
+// From the 1 m USGS lidar survey. h.sl = [survey year, overall slope, direction, then x, y, slope, direction
+// per arrow]: x and y in 5 m steps from the green's center, slope in tenths of a percent, compass direction downhill.
+function plane(v) {
+  const n = v.length, m = k => v.reduce((a, q) => a + q[k], 0) / n, mx = m(0), my = m(1), mz = m(2); let a = 0, b = 0, d = 0, e = 0, f = 0;
+  for (const q of v) { const x = q[0] - mx, y = q[1] - my, z = q[2] - mz; a += x * x; b += x * y; d += y * y; e += x * z; f += y * z; }
+  const D = a * d - b * b; if (D < 1e-6) return null;
+  const gx = (e * d - f * b) / D, gy = (f * a - e * b) / D;
+  return { s: Math.hypot(gx, gy) * 100, dir: (Math.atan2(-gx, -gy) / RAD + 360) % 360, rms: Math.sqrt(v.reduce((t, q) => t + (q[2] - mz - gx * (q[0] - mx) - gy * (q[1] - my)) ** 2, 0) / n) };
+}
+// `v` is [x, y, height] in metres around the center. Returns null when the surface does not look like a green,
+// for example because it was rebuilt after the survey.
+export function greenSlope(v, green, gc, year) {
+  const all = v.length > 11 && plane(v); if (!all || all.s > 8 || all.rms > .2) return null;
+  const out = [year, Math.round(all.s * 10), Math.round(all.dir)], bad = []; let n = 0;
+  for (let i = -8; i <= 8; i++) for (let j = -8; j <= 8; j++) {
+    if (!inRing(toLL([i * 5, j * 5], gc), green)) continue;
+    const near = v.filter(q => Math.hypot(q[0] - i * 5, q[1] - j * 5) <= 4.5), p = near.length > 6 && plane(near); if (!p) continue;
+    n++; if (p.s > 12 || p.rms > .08) { bad.push(p); continue; }
+    out.push(i, j, Math.round(p.s * 10), Math.round(p.dir));
+  }
+  return n && bad.length <= n * .15 ? out : null;
+}
+export async function addSlopes(holes) {
+  const jobs = holes.filter(h => h.green).map(h => {
+    const q = h.green.map(p => toXY(p, h.gc)), X = q.map(p => p[0]), Y = q.map(p => p[1]), pts = [];
+    for (let x = Math.ceil(Math.min(...X) / 2) * 2; x <= Math.max(...X); x += 2) for (let y = Math.ceil(Math.min(...Y) / 2) * 2; y <= Math.max(...Y); y += 2) if (inRing(toLL([x, y], h.gc), h.green)) pts.push([x, y]);
+    return { h, pts: pts.slice(0, 900) };
+  }), chunks = []; let size = 1e9;
+  for (const j of jobs) { if (size + j.pts.length > 900) { chunks.push([]); size = 0; } chunks.at(-1).push(j); size += j.pts.length; }
+  const one = async ch => {
+    const points = ch.flatMap(j => j.pts.map(p => toLL(p, j.h.gc)));
+    const body = new URLSearchParams({ geometry: JSON.stringify({ points, spatialReference: { wkid: 4326 } }), geometryType: 'esriGeometryMultipoint', returnFirstValueOnly: 'true', interpolation: 'RSP_BilinearInterpolation', outFields: 'Name', f: 'json' });
+    const r = await (await fetch('https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/getSamples', { method: 'POST', body, signal: AbortSignal.timeout(30000) })).json();
+    if (!r.samples) throw new Error('no elevation returned');
+    const at = {}; for (const s of r.samples) at[s.locationId] = s; let k = 0;
+    for (const j of ch) {
+      const got = j.pts.map((p, i) => ({ p, s: at[k + i] })).filter(x => x.s && x.s.resolution <= 1.5 && Number.isFinite(parseFloat(x.s.value))); k += j.pts.length;
+      const name = got[0]?.s.attributes?.Name || '', y = name.match(/_(20[12]\d)_/)?.[1] || (name.match(/_[A-D](\d\d)$/) ? 20 + name.slice(-2) : 0);
+      const sl = got.length >= j.pts.length * .9 && greenSlope(got.map(x => [...x.p, parseFloat(x.s.value)]), j.h.green, j.h.gc, +y); if (sl) j.h.sl = sl;
+    }
+  };
+  let failed = 0;
+  await Promise.all(Array.from({ length: 4 }, async () => { for (let ch; (ch = chunks.shift());) for (let n = 1; ; n++) try { await one(ch); break; } catch { if (n === 4) { failed += ch.length; break; } await new Promise(ok => setTimeout(ok, 1000 * n)); } }));
+  return failed;
+}
+// Arrows pointing downhill, longer where it is steeper: [{ s: percent, line }].
+export function slopeArrows(h) {
+  const out = [];
+  for (let i = 3; i < (h.sl?.length || 0); i += 4) {
+    const [x, y, s10, dir] = h.sl.slice(i, i + 4), s = s10 / 10, L = Math.min(4, 1 + s * .5), at = (d, a, o) => [o[0] + d * Math.sin(a * RAD), o[1] + d * Math.cos(a * RAD)];
+    const tail = at(-L / 2, dir, [x * 5, y * 5]), tip = at(L / 2, dir, [x * 5, y * 5]);
+    out.push({ s, line: [tail, tip, at(1, dir + 145, tip), tip, at(1, dir - 145, tip)].map(p => toLL(p, h.gc)) });
+  }
+  return out;
+}
+// Overall fall in words, as seen walking up from the tee.
+export function slopeWords(h) {
+  if (!h.sl) return null;
+  const s = h.sl[1] / 10, r = (h.sl[2] - bearing(h.line[0], h.gc) + 360) % 360;
+  return { s, year: h.sl[0], how: s < 1 ? 'Nearly flat' : s < 3 ? 'Gentle' : s < 5 ? 'Moderate' : 'Steep', to: ['back', 'back right', 'right', 'front right', 'front', 'front left', 'left', 'back left'][Math.round(r / 45) % 8] };
 }

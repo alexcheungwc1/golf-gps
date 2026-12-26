@@ -68,3 +68,51 @@ test('automatic bag distance waits for 50 shots, uses the latest 50 and ignores 
   assert.equal(G.autoYards([...n(24, 40), ...n(13, 150), ...n(13, 154)]), 152);
   assert.equal(G.autoYards([...n(49, 150), 5000]), null);
 });
+
+test('live wind and temperature change what a shot plays like', () => {
+  const tee = [-122, 37], up = [-122, 37.0018], hole = { line: [tee, up], gc: up };
+  const f = (w, dir, t = 70) => Math.round(G.playsLike(200, tee, up, hole, { w, dir, t }));
+  assert.equal(f(10, 0), 220);   // from the north, playing north: into you
+  assert.equal(f(10, 180), 190); // helping
+  assert.equal(f(10, 90), 200);  // across
+  assert.equal(f(0, 0, 40), 206);
+  assert.equal(Math.round(G.playsLike(200, tee, up, hole, 'into')), 220);
+  assert.ok(G.windOn(0, { w: 10, dir: 270 }).side > 9); // from the west: left to right
+});
+test('shot spread: side, size, estimate and hazards', () => {
+  const at = [-122, 37], aim = [-122, 37.002], end = [-121.9998, 37.0018];
+  assert.ok(Math.abs(G.offLine(at, aim, end) - 19.4) < .5);
+  assert.equal(G.offLine(at, aim, [-122, 36.999]), null);
+  assert.equal(G.spread([], 200).est, true);
+  const s = G.spread([...Array(20)].map((_, i) => ({ y: 200 + (i % 2 ? 10 : -10), off: 12 + (i % 2 ? 6 : -6) })), 200);
+  assert.equal(s.est, false); assert.equal(s.bias, 12); assert.ok(Math.abs(s.long - 10.3) < .1 && Math.abs(s.side - 6.2) < .1);
+  const r = G.spreadRing(at, aim, 200, { side: 10, long: 10, bias: 0 }), d = r.map(p => G.yards(at, p));
+  assert.ok(Math.abs(Math.max(...d) - 217.9) < 1 && Math.abs(Math.min(...d) - 182.1) < 1);
+  const box = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+  assert.equal(G.overlap(box(0, 0, 4, 1), box(1, -2, 1, 6)), true); // a creek crossing with no corner inside
+  assert.equal(G.overlap(box(0, 0, 4, 4), box(1, 1, 1, 1)), true);
+  assert.equal(G.overlap(box(0, 0, 1, 1), box(2, 2, 1, 1)), false);
+});
+test('hole history only counts this course and scored holes', () => {
+  const r = (course, s, fw) => ({ course, holes: [{ ref: 1, s, p: 2, fw }, { ref: 2 }] });
+  const rs = [r('a', 5, 'left'), r('a', 4, 'hit'), r('b', 9, 'right')];
+  assert.deepEqual(G.history(rs, 'a', 1), { n: 2, avg: 4.5, best: 4, putts: 2, left: 1, hit: 1, right: 0 });
+  assert.equal(G.history(rs, 'a', 2), null);
+});
+
+test('green slope finds the downhill direction and rejects surfaces that are not greens', () => {
+  const gc = [-122, 37], k = 1 / 111195, kx = k / Math.cos(37 * Math.PI / 180), green = [[-12, -12], [12, -12], [12, 12], [-12, 12]].map(([x, y]) => [gc[0] + x * kx, gc[1] + y * k]), v = f => { const o = []; for (let x = -10; x <= 10; x += 2) for (let y = -10; y <= 10; y += 2) o.push([x, y, f(x, y)]); return o; };
+  const sl = G.greenSlope(v((x, y) => 50 + y * .03), green, gc, 2021); // rises to the north, so it falls south
+  assert.deepEqual(sl.slice(0, 3), [2021, 30, 180]); assert.equal((sl.length - 3) / 4, 25);
+  const h = { sl, gc, green, line: [[-122, 36.997], gc] };
+  assert.deepEqual(G.slopeWords(h), { s: 3, year: 2021, how: 'Moderate', to: 'front' });
+  const a = G.slopeArrows(h)[0].line; assert.ok(a[1][1] < a[0][1]);
+  assert.equal(G.greenSlope(v((x, y) => y * .12), green, gc, 2021), null);
+  assert.equal(G.greenSlope(v((x, y) => (x * 7 + y * 3) % 5 * .2), green, gc, 2021), null);
+});
+test('stored green slopes sit on their greens', () => {
+  const cs = JSON.parse(readFileSync(new URL('../data/bay-area.json', import.meta.url))).map(G.unpack), hs = cs.flatMap(c => c.holes).filter(h => h.sl);
+  assert.ok(hs.length > 800);
+  for (const h of hs) { assert.equal((h.sl.length - 3) % 4, 0); for (const a of G.slopeArrows(h)) assert.ok(a.s <= 12 && G.dist(a.line[0], h.gc) < 60); }
+  assert.ok(cs.filter(c => /Poppy Ridge|Golden Gate Park/.test(c.name)).every(c => c.holes.every(h => !h.sl)));
+});

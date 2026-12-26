@@ -1,7 +1,7 @@
 // Rebuilds data/bay-area.json from Overpass responses saved one per county:
 //   node tools/build-courses.mjs folder-with-county-json-files
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { parseCourses, addElevation, lineLen, pack, YD } from '../core.js';
+import { parseCourses, addElevation, addSlopes, lineLen, pack, YD } from '../core.js';
 
 // OpenStreetMap rarely records who may play, so this was sorted by hand in December 2026.
 // "check" means public access is limited, or the course may have closed.
@@ -25,6 +25,9 @@ for (const c of courses) {
   c.name = c.name.replace(' & Brewery', '').replace('Summit Ponte', 'Summitpointe').replace('Blue Rock Spring ', 'Blue Rock Springs ').replace('Peacock Gap Golf Country', 'Peacock Gap Golf & Country'); delete c.sub;
 }
 await addElevation(courses);
+// Greens rebuilt around or after the USGS survey would show the old surface, so leave them out.
+const REBUILT = /Poppy Ridge|Golden Gate Park|Corica Park/i;
+await addSlopes(courses.filter(c => !REBUILT.test(c.name)).flatMap(c => c.holes));
 courses.sort((a, b) => a.name.localeCompare(b.name));
 const out = JSON.stringify(courses.map(pack));
 writeFileSync(new URL('../data/bay-area.json', import.meta.url), out);
