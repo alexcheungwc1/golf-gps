@@ -6,44 +6,71 @@ Apple's Human Interface Guidelines decide any disagreement. `tools/design.test.j
 
 | System | Its rule | Decision here |
 |---|---|---|
-| Apple HIG | 17 pt body text, 11 pt minimum, 44 pt controls, about 12 pt between bezelled controls, 4.5:1 contrast, larger text support, safe areas | Adopted as the base for type, touch, contrast and accessibility |
+| Apple HIG | 17 pt body text, 11 pt minimum, 44 pt controls, about 12 pt between bezelled controls, 4.5:1 contrast, larger text support, safe areas | Adopted as the base for type, touch, contrast and accessibility. Glass is for controls that float |
 | Material 3 | Breakpoints at 600 and 840; bottom navigation when compact, rail when expanded | Adopted. Bottom bar below 840, side rail from 840 |
-| Fluent 2 | 4 px base; also allows 2, 6 and 10 | 4 px base adopted, the off-grid 2, 6 and 10 rejected |
+| Fluent 2 | 4 px base; also allows 2, 6 and 10 | Only the 4 px half step adopted |
 | Carbon | Named tokens (4, 8, 12, 16, 24, 32, 48...); parents space their children with a stack | Token values and stacks adopted |
-| Atlassian | 8 px base with half steps; small, medium and large ranges | Ranges adopted: 4-8 inside, 12-24 between, 32-48 for layout |
+| Atlassian | 8 px base with half steps; small, medium and large ranges | Ranges adopted: 4-8 inside, 16-24 between, 32-48 for layout |
 | Ant Design | 8 px base, 24 columns for 1440 px dashboards | Fixed gutters adopted. 24 columns rejected as too fine for a phone |
 
-Fluent (4) and Atlassian/Ant (8) conflict on base unit. One 4 px scale is used, since it already contains the 8 px steps.
+Fluent's 4 px base conflicts with the 8 px base of Atlassian and Ant. The app uses the 8-point grid, with 4 as the only half step.
 
-## Spacing
-`--s1` 4, `--s2` 8, `--s3` 12, `--s4` 16, `--s6` 24, `--s8` 32, `--s12` 48. Nothing else.
-- 4: label to value. 8: inside compact map panels, panel to screen edge. 12: between controls and list groups. 16: page margin and row padding. 24: before a new section, and page margin from 600 px.
+## Hierarchy
+Each screen has one thing to read first and one thing to press.
+| Screen | Read first | Press |
+|---|---|---|
+| Courses | The course in the hero | Play here, or Resume round |
+| Rounds, Stats | Last score, handicap | None: these are for reading |
+| Hole | Yards to the center, then the suggested club | Enter score |
+
+Only that button is filled green. Selected chips are black (white in dark mode) so they don't compete with it.
+
+## Spacing: 8-point grid
+`--s2` 8, `--s4` 16, `--s6` 24, `--s8` 32, `--s12` 48. `--s1` 4 is the one half step, for a label and its value. Nothing else.
+- 8: between buttons, panel to screen edge. 16: page margin, row padding, between groups. 24: hero to content, and page margin from 600 px. 32-48: layout.
 - Pages and sheets are stacks: the parent sets the gap, components carry no outer margin.
 
-## Type (system font, scales with the phone's text size)
-| Token | At default size | Use |
+## Type scale (system font, grows with the phone's text size)
+| Token | Size / line | Use |
 |---|---|---|
-| `--t-hero` | 44 bold | The center yardage only |
-| `--t-title` | 34 bold | Page title |
-| `--t-title2` | 22 bold | Sheet titles, key numbers |
-| `--t-body` | 17 regular or semibold | Rows, buttons, text |
-| `--t-sub` | 15 | Supporting text, compact controls |
-| `--t-foot` | 13 | Captions. The map credit is the smallest text, at 11 |
+| `--t-display` | 64 / 64 bold | Last score, handicap |
+| `--t-hero` | 48 / 48 bold | Yards to the center of the green |
+| `--t-title` | 34 / 40 bold | Hero title, stat numbers |
+| `--t-title2` | 22 / 28 bold | Section and sheet titles, suggested club |
+| `--t-body` | 17 / 24 regular or semibold | Rows, buttons, text |
+| `--t-sub` | 15 / 20 | Supporting text |
+| `--t-foot` | 13 / 16 | Captions. The map credit is the smallest text, at 11 |
 
 Weights are 400, 600 and 700. Changing numbers use equal-width digits.
+
+## Hero
+Every tab opens with a real aerial of the featured course, edge to edge and under the status bar: the round in progress, else the closest public course, else the last one played, else Harding Park. Until a course's own photo arrives, the built-in one shows out of focus, so no course is shown under another's name. Hero text is white and always sits on a dark gradient.
+
+## Layered glass
+| Layer | Token | Where |
+|---|---|---|
+| 0 | `--bg` plus ambient light | Page |
+| 1 | `--g1` | Cards. Tinted only: no live blur, since what is behind is already soft |
+| 2 | `--g2` | Tab bar and map panels. Live blur, bright top edge, shadow |
+| 3 | `--g3` | Sheets. Nearly solid, for reading |
+
+Each higher layer is more solid. Glass never sits on glass, so buttons inside a panel are solid. Text on layers 2 and 3 passes 4.5:1 even over pure white or black. The map tools share one panel to keep live blurs few. Increased contrast and reduced transparency settings turn all of it solid.
+
+## Ambient light
+The hero photo, blurred until only its color is left, glows behind the page, so each course tints the app. It is decoration and never carries meaning.
 
 ## Layout
 | Width | Margin | Navigation | Content |
 |---|---|---|---|
-| Under 600 | 16 | Bottom bar | 1 column |
+| Under 600 | 16 | Floating bottom bar | 1 column |
 | 600-839 | 24 | Bottom bar | 1 column, 640 maximum |
-| 840 and up | 24 | Side rail | 2-column lists, 4-column stats, 960 maximum |
+| 840 and up | 24 | Floating side rail | 2-column lists, 4-column stats, 864 maximum |
 
 On the hole screen the map fills the window. Controls sit at the bottom in portrait, and move to the lower right on wide or short screens so the hole keeps its height.
 
 ## Components
 - Controls are at least 48 px (above Apple's 44, and on the 4 px grid). Rows are at least 56 px.
-- Corners: 12 for controls, 16 for surfaces, full for map markers.
+- Corners: 16 for controls, 24 for surfaces, full for the tab bar and map markers.
 - One filled green button per view. Everything else is neutral. Destructive actions are red text, confirmed first.
 - Lists use a chevron when the whole row opens something.
 

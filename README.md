@@ -10,6 +10,7 @@ A free, personal golf GPS and scorecard that runs in a phone browser. No server,
 - `handicap.js`: the unofficial handicap estimate
 - `data/bay-area.json`: built-in Bay Area courses, mostly public. Others can be added from the app's search
 - `DESIGN.md`: the design rules every screen follows
+- `hero.jpg`: built-in hero photo, TPC Harding Park from above (USGS, public domain). Other courses load theirs from USGS
 - `sw.js`: keeps the app and viewed satellite images available without signal
 - `tools/`: rebuild the course file, and tests (`node --test tools/*.test.js`)
 

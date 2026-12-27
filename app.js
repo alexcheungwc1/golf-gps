@@ -41,15 +41,45 @@ const TABS = { courses: 'Courses', rounds: 'Rounds', bag: 'My Bag', stats: 'Stat
 function page() {
   $('#tabs').innerHTML = Object.entries(TABS).map(([k, v]) => `<button data-a="tab" data-v="${k}" class="${k === tab ? 'on' : ''}" ${k === tab ? 'aria-current="page"' : ''}>${ICON[k]}<span>${v}</span></button>`).join('');
   $('#page').innerHTML = { courses: coursesPage, rounds: roundsPage, bag: bagPage, stats: statsPage }[tab]();
+  photo();
 }
+// The course the app opens on: your round, else the closest, else the last one played, else Harding Park.
+const HOME = 'w16753068';
+const isOpen = c => c.access === 'public' && !missing(c);
+function featured() {
+  const a = db.active && findCourse(db.active.course); if (a) return { c: a, why: 'Round in progress' };
+  const by = db.loc && courses.filter(isOpen).reduce((m, c) => !m || G.dist(db.loc, c.at) < G.dist(db.loc, m.at) ? c : m, null); if (by) return { c: by, why: 'Closest to you' };
+  const last = findCourse(db.rounds.at(-1)?.course); if (last) return { c: last, why: 'Last played' };
+  const c = findCourse(HOME); return c && { c, why: 'Bay Area public course' };
+}
+// The featured course from above. Until its photo arrives, the built-in one is shown out of focus.
+let shown = HOME, wanted = '', photoURL = '';
+async function photo() {
+  const c = featured()?.c, el = $('#page'); if (!c) return;
+  el.classList.toggle('soft', shown !== c.id);
+  if (shown === c.id) { wanted = c.id; return; }
+  if (wanted === c.id) return;
+  wanted = c.id;
+  if (c.id === HOME) { shown = HOME; el.style.removeProperty('--photo'); el.classList.remove('soft'); return; }
+  try {
+    const mid = k => c.holes.map(h => h.gc[k]).sort((a, b) => a - b)[c.holes.length >> 1], W = 6378137, x = mid(0) * Math.PI / 180 * W, y = Math.asinh(Math.tan(mid(1) * Math.PI / 180)) * W, r = 550;
+    const res = await fetch(`${NAIP}?bbox=${[x - r, y - r, x + r, y + r].map(n => n.toFixed(0)).join(',')}&bboxSR=3857&imageSR=3857&size=1200,1200&format=jpg&f=image`, { signal: AbortSignal.timeout(60000) });
+    if (!res.ok || !(res.headers.get('content-type') || '').startsWith('image/')) throw 0;
+    const url = URL.createObjectURL(await res.blob()), im = new Image(); im.src = url; await im.decode();
+    if (wanted !== c.id) return URL.revokeObjectURL(url);
+    el.style.setProperty('--photo', `url("${url}")`); if (photoURL) URL.revokeObjectURL(photoURL); photoURL = url; shown = c.id; el.classList.remove('soft');
+  } catch { if (wanted === c.id) wanted = ''; }
+}
+const hero = (title, lead, sub, btns = '', cls = '') => `<header class="hero ${cls}"><div class="text"><h1>${title}</h1><p class="lead num">${lead}</p>${sub ? `<p>${sub}</p>` : ''}${btns ? `<div class="btns">${btns}</div>` : ''}</div></header>`;
 function coursesPage() {
   const a = db.active;
-  return `<h1>Courses</h1>
-  ${a ? `<h2>Round in progress</h2><div class="card"><button class="row" data-a="resume"><span class="pair"><b>${esc(a.name)}</b><span class="dim sub">Hole ${a.holes[a.i].ref}, ${a.holes.filter(h => h.s).length} of ${a.holes.length} scored</span></span>${ICON.next}</button></div>` : ''}
+  const f = featured(), top = a ? hero('Round in progress', esc(a.name), `Hole ${a.holes[a.i].ref}, ${a.holes.filter(h => h.s).length} of ${a.holes.length} scored`, '<button class="btn go" data-a="resume">Resume round</button>', 'tall')
+    : f ? hero(f.why, esc(f.c.name), [f.c.holes.length + ' holes', 'Par ' + f.c.par, f.c.county].filter(Boolean).join(', '), `<button class="btn go" data-a="setup" data-v="${esc(f.c.id)}">Play here</button>`, 'tall') : hero('Free Birdie', 'Courses', '');
+  return `${top}<div class="body">
   <div class="bar"><input id="q" type="search" placeholder="Search courses" aria-label="Search courses" value="${esc(query)}"><button class="btn" data-a="near">Near me</button></div>
   <div class="chips" role="group" aria-label="Which courses">${[['', 'Public'], ['1', 'All']].map(([v, l]) => `<button class="chip ${!!v === db.all ? 'on' : ''}" aria-pressed="${!!v === db.all}" data-a="filter" data-v="${v}">${l}</button>`).join('')}</div>
   <div id="list">${courseList()}</div>
-  <p class="small">Course maps © OpenStreetMap contributors. Imagery and elevation: USGS. Weather: <a href="https://open-meteo.com/">Open-Meteo.com</a>.</p>`;
+  <p class="small">Course maps © OpenStreetMap contributors. Imagery and elevation: USGS. Weather: <a href="https://open-meteo.com/">Open-Meteo.com</a>.</p></div>`;
 }
 function courseList() {
   const q = query.trim().toLowerCase();
@@ -69,8 +99,9 @@ function missing(c) {
 const total = r => { const p = r.holes.filter(h => h.s); return { n: p.length, s: p.reduce((a, h) => a + h.s, 0), par: p.reduce((a, h) => a + (h.par || 0), 0), full: p.every(h => h.par) }; };
 const rel = n => n === 0 ? 'E' : n > 0 ? '+' + n : '' + n;
 function roundsPage() {
-  return `<h1>Rounds</h1><h2>${db.rounds.length} saved on this phone</h2><div class="card wide">${db.rounds.map((r, i) => ({ r, i })).reverse().map(({ r, i }) => { const t = total(r); return `<button class="row" data-a="card" data-v="${i}"><span class="pair"><b>${esc(r.name)}</b><span class="dim sub">${new Date(r.date).toLocaleDateString()}, ${t.n} holes</span></span><span class="big">${t.s}</span><span class="dim num">${t.full ? rel(t.s - t.par) : ''}</span>${ICON.next}</button>`; }).join('') || '<div class="row dim">Finished rounds appear here.</div>'}</div>
-  <div class="btns"><button class="btn" data-a="export">Export backup</button><button class="btn" data-a="import">Import backup</button></div><p class="sub">Rounds live only on this phone. Export a backup now and then.</p>`;
+  const r = db.rounds.at(-1), t = r && total(r);
+  return `${r ? hero('Last round', `${t.s}${t.full && t.n ? ` <small>${rel(t.s - t.par)}</small>` : ''}`, `${esc(r.name)}. ${new Date(r.date).toLocaleDateString()}, ${t.n} holes`, '', 'stat') : hero('Rounds', 'No rounds yet', 'Your scores will show up here.')}<div class="body"><h2>${db.rounds.length} saved on this phone</h2><div class="card wide">${db.rounds.map((r, i) => ({ r, i })).reverse().map(({ r, i }) => { const t = total(r); return `<button class="row" data-a="card" data-v="${i}"><span class="pair"><b>${esc(r.name)}</b><span class="dim sub">${new Date(r.date).toLocaleDateString()}, ${t.n} holes</span></span><span class="big">${t.s}</span><span class="dim num">${t.full ? rel(t.s - t.par) : ''}</span>${ICON.next}</button>`; }).join('') || '<div class="row dim">Finished rounds appear here.</div>'}</div>
+  <div class="btns"><button class="btn" data-a="export">Export backup</button><button class="btn" data-a="import">Import backup</button></div><p class="sub">Rounds live only on this phone. Export a backup now and then.</p></div>`;
 }
 // Every measured shot by club, oldest first: distance, and yards right (+) or left (-) of the aim if known.
 function shots() {
@@ -93,7 +124,7 @@ function autoBag() {
 }
 function bagPage() {
   const t = tracked();
-  return `<h1>My Bag</h1><p>How far you normally hit each club. These drive the club suggestions, so change them to your own numbers.</p><div class="card"><button class="row" role="switch" aria-checked="${db.auto}" data-a="auto"><span class="pair"><b>Automatic updates</b><span class="dim sub">Updates a club after each round, once you've tracked ${G.AUTO_SHOTS} shots with it.</span></span><span class="switch"></span></button></div><h2>Clubs, in yards</h2><div class="card wide">${db.bag.map((c, i) => { const s = t[c.name], on = db.auto && G.autoYards(s || []) != null, sp = spreadOf(c); return `<div class="row"><span class="pair"><b>${esc(c.name)}</b>${s ? `<span class="dim sub">Tracked: ${rd(median(s))} yd over ${s.length} shot${s.length > 1 ? 's' : ''}</span>` : ''}${sp.est ? '' : `<span class="dim sub">Finishes ${lean(sp.bias)}</span>`}${on ? '<span class="dim sub">Updates automatically</span>' : db.auto && s ? `<span class="dim sub">${G.AUTO_SHOTS - Math.min(G.AUTO_SHOTS - 1, s.length)} more to update automatically</span>` : ''}</span>${!on && s?.length > 2 && rd(median(s)) !== c.yd ? `<button class="link" data-a="use" data-v="${i}">Use</button>` : ''}<input class="num" type="number" inputmode="numeric" min="0" max="400" data-club="${i}" aria-label="${esc(c.name)} yards" value="${c.yd}" ${on ? 'disabled' : ''}><button class="sq" data-a="delclub" data-v="${i}" aria-label="Remove ${esc(c.name)}">${ICON.close}</button></div>`; }).join('')}</div><div class="bar"><input id="newclub" maxlength="24" placeholder="Add a club, e.g. 7 Wood" aria-label="New club name"><button class="btn" data-a="addclub">Add</button></div>`;
+  return `${hero('My Bag', `${db.bag.length} clubs`, 'How far you normally hit each club. These drive the club suggestions, so change them to your own numbers.')}<div class="body"><div class="card"><button class="row" role="switch" aria-checked="${db.auto}" data-a="auto"><span class="pair"><b>Automatic updates</b><span class="dim sub">Updates a club after each round, once you've tracked ${G.AUTO_SHOTS} shots with it.</span></span><span class="switch"></span></button></div><h2>Clubs, in yards</h2><div class="card wide">${db.bag.map((c, i) => { const s = t[c.name], on = db.auto && G.autoYards(s || []) != null, sp = spreadOf(c); return `<div class="row"><span class="pair"><b>${esc(c.name)}</b>${s ? `<span class="dim sub">Tracked: ${rd(median(s))} yd over ${s.length} shot${s.length > 1 ? 's' : ''}</span>` : ''}${sp.est ? '' : `<span class="dim sub">Finishes ${lean(sp.bias)}</span>`}${on ? '<span class="dim sub">Updates automatically</span>' : db.auto && s ? `<span class="dim sub">${G.AUTO_SHOTS - Math.min(G.AUTO_SHOTS - 1, s.length)} more to update automatically</span>` : ''}</span>${!on && s?.length > 2 && rd(median(s)) !== c.yd ? `<button class="link" data-a="use" data-v="${i}">Use</button>` : ''}<input class="num" type="number" inputmode="numeric" min="0" max="400" data-club="${i}" aria-label="${esc(c.name)} yards" value="${c.yd}" ${on ? 'disabled' : ''}><button class="sq" data-a="delclub" data-v="${i}" aria-label="Remove ${esc(c.name)}">${ICON.close}</button></div>`; }).join('')}</div><div class="bar"><input id="newclub" maxlength="24" placeholder="Add a club, e.g. 7 Wood" aria-label="New club name"><button class="btn" data-a="addclub">Add</button></div></div>`;
 }
 // ---------- handicap ----------
 const rateKey = (course, tee) => `${course}|${tee || ''}`;
@@ -107,18 +138,19 @@ function readRating() {
 function handicapCard() {
   const h = HC.handicap(db.rounds), need = 3 - h.count, last = h.history.at(-2), un = db.rounds.filter(x => HC.whyNot(x).startsWith('Add')).length;
   const move = last && h.index !== last.index ? `${h.index < last.index ? 'Down' : 'Up'} ${Math.abs(h.index - last.index).toFixed(1)} since your last score` : '';
-  return `<div class="tile"><span class="sub dim">Free Birdie Handicap</span><b class="num">${HC.showIndex(h.index)}</b><span class="dim sub">${h.index == null ? `Finish ${need} more 18-hole round${need > 1 ? 's' : ''} with a course rating and slope. Two 9-hole rounds count as one.` : [move, `Based on ${h.count} score${h.count > 1 ? 's' : ''}`].filter(Boolean).join('. ')}</span>${h.waiting ? '<span class="dim sub">One 9-hole score is waiting for a second nine.</span>' : ''}${un ? `<span class="tag">${un} saved round${un > 1 ? 's need' : ' needs'} a rating. Open ${un > 1 ? 'them' : 'it'} in Rounds to add one.</span>` : ''}<button class="link" data-a="hcinfo">How this works</button></div>`;
+  const none = h.index == null, say = none ? `Finish ${need} more 18-hole round${need > 1 ? 's' : ''} with a course rating and slope. Two 9-hole rounds count as one.` : [move, `Based on ${h.count} score${h.count > 1 ? 's' : ''}`].filter(Boolean).join('. ');
+  return `${hero('Free Birdie Handicap', none ? 'Not yet' : HC.showIndex(h.index), say, '', none ? '' : 'stat')}<div class="body">${h.waiting || un ? `<div class="tile">${h.waiting ? '<span class="dim sub">One 9-hole score is waiting for a second nine.</span>' : ''}${un ? `<span class="tag">${un} saved round${un > 1 ? 's need' : ' needs'} a rating. Open ${un > 1 ? 'them' : 'it'} in Rounds to add one.</span>` : ''}</div>` : ''}<button class="link" data-a="hcinfo">How this works</button>`;
 }
 function statsPage() {
   const hs = db.rounds.flatMap(r => r.holes).filter(h => h.s), P = hs.filter(h => h.par), fw = P.filter(h => h.par > 3 && h.fw), pt = hs.filter(h => h.p != null);
-  if (!hs.length) return `<h1>Stats</h1>${handicapCard()}<p>Finish a round to see your scoring, fairways, greens and putting.</p>`;
+  if (!hs.length) return `${handicapCard()}<p>Finish a round to see your scoring, fairways, greens and putting.</p></div>`;
   const gir = P.filter(h => h.p != null), pct = (a, b) => b.length ? rd(100 * a.length / b.length) + '%' : 'n/a';
   const tile = (v, l) => `<div class="tile"><b class="num">${v}</b><span class="dim sub">${l}</span></div>`;
   const d = P.map(h => h.s - h.par), k = f => d.filter(f).length;
-  return `<h1>Stats</h1>${handicapCard()}<h2>${db.rounds.length} round${db.rounds.length > 1 ? 's' : ''}, ${hs.length} holes</h2><div class="tiles">
+  return `${handicapCard()}<h2>${db.rounds.length} round${db.rounds.length > 1 ? 's' : ''}, ${hs.length} holes</h2><div class="tiles">
   ${tile(P.length ? (x => (x > 0 ? '+' : '') + x.toFixed(1))(18 * d.reduce((a, b) => a + b, 0) / P.length) : 'n/a', 'Average to par, per 18')}${tile(pt.length ? (18 * pt.reduce((a, h) => a + h.p, 0) / pt.length).toFixed(1) : 'n/a', 'Putts per 18')}
   ${tile(pct(fw.filter(h => h.fw === 'hit'), fw), 'Fairways hit')}${tile(pct(gir.filter(h => h.s - h.p <= h.par - 2), gir), 'Greens in regulation')}</div>
-  <h2>Scores</h2><div class="card wide">${[['Birdie or better', k(x => x < 0)], ['Par', k(x => x === 0)], ['Bogey', k(x => x === 1)], ['Double or worse', k(x => x > 1)]].map(([l, n]) => `<div class="row"><span class="pair">${l}</span><b class="num">${n}</b></div>`).join('')}</div>`;
+  <h2>Scores</h2><div class="card wide">${[['Birdie or better', k(x => x < 0)], ['Par', k(x => x === 0)], ['Bogey', k(x => x === 1)], ['Double or worse', k(x => x > 1)]].map(([l, n]) => `<div class="row"><span class="pair">${l}</span><b class="num">${n}</b></div>`).join('')}</div></div>`;
 }
 
 // ---------- adding courses from OpenStreetMap ----------
@@ -339,14 +371,14 @@ function refresh() {
   const fall = onGreen && G.slopeWords(h);
   const zone = !onGreen && db.spread && club && !g.on && d1 >= 30 ? shotZone(club, target, plan == null && Math.min(d1, reach(club, target))) : null, risk = zone ? risks(zone) : '';
   $('#top').innerHTML = `<button class="pane sq" data-a="menu" aria-label="Round menu">${ICON.menu}</button><div class="pane hole"><button class="sq" data-a="prev" aria-label="Previous hole" ${R().i ? '' : 'disabled'}>${ICON.prev}</button><button class="mid" data-a="holes"><b>Hole ${h.ref}</b><span>${[s.par && 'Par ' + s.par + (s.est ? '?' : ''), s.yd + ' yd', h.si && 'SI ' + h.si].filter(Boolean).join(', ')}</span></button><button class="sq" data-a="next" aria-label="Next hole" ${R().i < course.holes.length - 1 ? '' : 'disabled'}>${ICON.next}</button></div>`;
-  $('#yard').className = 'pane';
-  $('#yard').innerHTML = g.on ? '<div class="c"><b class="word">On the green</b></div>' : `${g.back ? `<div>Back<b>${rd(g.back)}</b></div>` : ''}<div class="c">Center<b>${rd(g.center)}</b></div>${g.front ? `<div>Front<b>${rd(g.front)}</b></div>` : ''}${Math.abs(pl - g.center) >= 2 ? `<div class="pl">Plays like<b>${rd(pl)}</b></div>` : ''}`;
-  $('#tools').innerHTML = `<button class="pane" data-a="center">Fit hole</button><button class="pane" data-a="green" aria-pressed="${onGreen}">Green</button><button class="pane" data-a="plan">Plan shot</button><button class="pane" data-a="wind">${windLabel()}</button>${o.src === 'man' ? '<button class="pane" data-a="usegps">Reset spot</button>' : ''}`;
+  $('#yard').className = $('#tools').className = 'pane';
+  $('#yard').innerHTML = g.on ? '<div class="c"><b class="word">On the green</b></div>' : `<div class="c">Center<b>${rd(g.center)}</b></div>${g.back || g.front ? `<div class="fb">${g.front ? `<div>Front<b>${rd(g.front)}</b></div>` : ''}${g.back ? `<div>Back<b>${rd(g.back)}</b></div>` : ''}</div>` : ''}${Math.abs(pl - g.center) >= 2 ? `<div class="pl">Plays like<b>${rd(pl)}</b></div>` : ''}`;
+  $('#tools').innerHTML = `<button data-a="center">Fit hole</button><button data-a="green" aria-pressed="${onGreen}">Green</button><button data-a="plan">Plan shot</button><button data-a="wind">${windLabel()}</button>${o.src === 'man' ? '<button data-a="usegps">Reset spot</button>' : ''}`;
   const tr = s.shots.length && !s.end;
   $('#dock').className = 'pane';
   $('#dock').innerHTML = `<button class="src ${o.src}" data-a="gpsinfo"><i></i><span>${esc(o.msg)}</span>${ICON.next}</button>
   ${onGreen ? fall ? `<div class="club"><b>${fall.how === 'Nearly flat' ? 'Nearly flat overall' : `${fall.how} slope, down to the ${fall.to}`}</b><b class="num">${fall.s.toFixed(1)}%</b></div><p class="small">Arrows point downhill. Longer is steeper.${fall.year ? ` Surveyed around ${fall.year}.` : ''}</p>` : '<p class="sub">No reliable slope data for this green.</p>' : ''}
-  ${club && !g.on && !onGreen ? `<div class="club"><span class="dim">${atPin ? 'To the green' : 'To your target'}</span><b>${esc(club.name)}, ${club.yd} yd</b></div>` : ''}${risk ? `<div class="tag">${risk} in range</div>` : ''}
+  ${club && !g.on && !onGreen ? `<div class="club pick"><span class="pair"><span class="dim sub">${atPin ? 'To the green' : 'To your target'}</span><b>${esc(club.name)}</b></span><b class="num">${club.yd} yd</b></div>` : ''}${risk ? `<div class="tag">${risk} in range</div>` : ''}
   <div class="btns"><button class="btn" data-a="shot">${tr ? 'Next shot' : 'Track shot'}</button>${tr ? '<button class="btn" data-a="ongreen">On green</button>' : ''}<button class="btn go" data-a="score">${s.s ? 'Score: ' + s.s : 'Enter score'}</button></div>`;
   credit();
   if (!ready) return;
