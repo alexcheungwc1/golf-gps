@@ -569,12 +569,19 @@ function move(el, x, ms = 0) {
 const slideIn = (el, from, ms = 240) => { move(el, from); el.offsetWidth; return move(el, 0, ms); };
 function showTab(v, from = 0) { if (v !== tab) { tab = v; page(); scrollTo(0, 0); onScroll(); if (from) slideIn($('#page'), from); } }
 
-// Scrolling down shrinks the tab bar; scrolling up brings it back. The hero title hands over to the small one.
-let lastY = 0;
+// The tab bar shrinks in step with the scroll: 0 is full size, 1 is icons only, over 120 px of travel.
+// It can stop anywhere while a finger is down, then settles to the nearer end.
+const TRAVEL = 120;
+let lastY = 0, small = 0, touching = false, settleT;
+function shrinkTo(m, follow) { small = m; const t = $('#tabs'); t.classList.toggle('follow', !!follow); t.style.setProperty('--m', +m.toFixed(3)); document.documentElement.classList.toggle('mini', m === 1); }
+function settle() { clearTimeout(settleT); settleT = setTimeout(() => { if (!touching) shrinkTo(small > .5 && scrollY > TRAVEL / 2 ? 1 : 0); }, 120); }
+for (const k of ['touchstart', 'touchend', 'touchcancel']) addEventListener(k, e => { touching = e.touches.length > 0; if (!touching && small % 1) settle(); }, { passive: true });
+// The hero title hands over to the small one.
 function onScroll() {
-  const max = document.documentElement.scrollHeight - innerHeight, y = clamp(scrollY, 0, Math.max(0, max)), d = y - lastY, lead = $('.lead'), root = document.documentElement.classList;
-  if (y < 48) root.remove('mini'); else if (Math.abs(d) > 4 && y < max) root.toggle('mini', d > 0);
-  if (Math.abs(d) > 4 || y < 48) lastY = y;
+  const max = document.documentElement.scrollHeight - innerHeight, y = clamp(scrollY, 0, Math.max(0, max)), d = y - lastY, lead = $('.lead');
+  lastY = y;
+  // A jump, such as changing tabs, animates instead of following.
+  if (d) { const m = Math.min(clamp(small + d / TRAVEL, 0, 1), y / TRAVEL); if (m !== small) shrinkTo(m, Math.abs(d) < 200); settle(); }
   if (!lead) return;
   const bar = $('#bar'), p = clamp((bar.offsetTop + bar.offsetHeight + 24 - lead.getBoundingClientRect().bottom) / 48, 0, 1);
   lead.style.opacity = 1 - p; bar.style.opacity = p; bar.classList.toggle('on', p > 0);
@@ -588,7 +595,7 @@ function shortcuts(k) {
   return { more: [play, near, card, club, ['Settings and more', 'drawer']], courses: [play, ['Search courses', 'search'], near], rounds: [card, ['Export backup', 'export'], ['Import backup', 'import']], bag: [club, [`Turn automatic updates ${db.auto ? 'off' : 'on'}`, 'auto', 'menu']], stats: [card, hc] }[k].filter(Boolean);
 }
 function grow(k) {
-  grown = k; document.documentElement.classList.remove('mini');
+  grown = k; shrinkTo(0);
   $('#menu').innerHTML = `<p class="small">${k === 'more' ? 'Menu' : TABS[k] + ' shortcuts'}</p>${shortcuts(k).map(([l, a, v]) => `<button data-a="${a}" ${v != null ? `data-v="${esc(v)}"` : ''}>${esc(l)}</button>`).join('')}`;
   $('#tabs').classList.add('open'); $('[data-a=more]').setAttribute('aria-expanded', 'true'); $('[data-a=more]').setAttribute('aria-label', 'Close menu');
   $('#veil').hidden = false; $('#veil').style.opacity = ''; layers(); $('#menu button').focus({ preventScroll: true });

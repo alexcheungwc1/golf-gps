@@ -60,7 +60,7 @@ Each higher layer is more solid. Glass never sits on glass, so buttons inside a 
 | Behavior | Rule |
 |---|---|
 | Floating pill | One glass bar. A highlight slides to the chosen tab and follows a swipe |
-| Shrinks on scroll | Down: icons only, still 48 px each. Up, or near the top: full size |
+| Shrinks on scroll | Follows the scroll over 120 px, both ways, down to icons only at 48 px each. Settles to the nearer end when the finger lifts |
 | Grows into a menu | The menu button opens it upward; the button becomes the close button |
 | Hold for shortcuts | Holding a tab opens the same menu with that tab's shortcuts |
 | Swipe between tabs | The next tab follows the finger. A short, slow swipe springs back |
