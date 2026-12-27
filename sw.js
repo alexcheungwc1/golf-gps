@@ -1,6 +1,6 @@
 // App files: network first, so updates arrive, with a saved copy for no-signal holes.
 // Satellite images: saved copy first, since they rarely change.
-const APP = 'fb-app-v9', IMG = 'fb-imagery';
+const APP = 'fb-app-v10', IMG = 'fb-imagery';
 const FILES = ['./', 'index.html', 'app.js', 'core.js', 'handicap.js', 'compass.js', 'style.css', 'data/bay-area.json', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'manifest.webmanifest', 'icon-180.png', 'hero.jpg'];
 self.addEventListener('install', e => e.waitUntil(caches.open(APP).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('fb-app-') && k !== APP).map(k => caches.delete(k)))).then(() => self.clients.claim())));

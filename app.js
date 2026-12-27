@@ -25,23 +25,40 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('o
 
 // Only the front layer can be reached by touch, keyboard or VoiceOver.
 let back;
-function layers() { const open = !$('#sheet').hidden, round = !$('#round').hidden; $('#round').inert = open; $('#page').inert = $('#tabs').inert = open || round; }
+let drawn = false, grown = '';
+function layers() {
+  const open = !$('#sheet').hidden, round = !$('#round').hidden;
+  $('#round').inert = open; $('#drawer').inert = open || !drawn;
+  $('#tabs').inert = open || round || drawn; $('#page').inert = open || round || drawn || !!grown;
+}
 function sheet(html) {
   const el = $('#sheet'); if (el.hidden) back = document.activeElement;
   el.innerHTML = html; el.hidden = $('#shade').hidden = false; layers();
   const h = el.querySelector('h3'), head = document.createElement('div');
   h.id = 'sheet-title'; head.className = 'head'; h.before(head); head.append(h);
+  if (trail.length) head.insertAdjacentHTML('afterbegin', `<button class="sq" data-a="back" aria-label="Back">${ICON.prev}</button>`);
+  el.querySelectorAll('.tw').forEach(t => t.classList.toggle('fit', t.scrollWidth <= t.clientWidth));
   head.insertAdjacentHTML('beforeend', `<button class="sq" data-a="close" aria-label="Close">${ICON.close}</button>`);
   el.scrollTop = 0; el.focus();
 }
-function close() { stopCompass(); $('#sheet').hidden = $('#shade').hidden = true; layers(); back?.isConnected && back.focus(); }
+// Which sheet is open, and the ones it was opened from, so Back knows where to go.
+const SHEETS = new Set(['menu', 'holes', 'history', 'compass', 'plan', 'setup', 'wind', 'shot', 'score', 'card', 'hcinfo', 'gpsinfo', 'gestures', 'discard', 'delround']);
+let trail = [], here = null;
+function run(a, v, el) {
+  if (SHEETS.has(a)) { if ($('#sheet').hidden) trail = []; else if (here && here[0] !== a) trail.push(here); here = [a, v]; }
+  return act[a](v, el);
+}
+function goBack() { const p = trail.pop(); if (!p) return close(); here = p; act[p[0]](p[1]); }
+function close() { trail = []; here = null; stopCompass(); $('#sheet').hidden = $('#shade').hidden = true; layers(); back?.isConnected && back.focus(); }
 
 // ---------- pages ----------
 const TABS = { courses: 'Courses', rounds: 'Rounds', bag: 'My Bag', stats: 'Stats' };
+const pageOf = t => ({ courses: coursesPage, rounds: roundsPage, bag: bagPage, stats: statsPage })[t]();
 function page() {
-  $('#tabs').innerHTML = Object.entries(TABS).map(([k, v]) => `<button data-a="tab" data-v="${k}" class="${k === tab ? 'on' : ''}" ${k === tab ? 'aria-current="page"' : ''}>${ICON[k]}<span>${v}</span></button>`).join('');
-  $('#page').innerHTML = { courses: coursesPage, rounds: roundsPage, bag: bagPage, stats: statsPage }[tab]();
-  photo();
+  tabBar();
+  $('#page').innerHTML = pageOf(tab);
+  $('#bar').innerHTML = `<b class="num">${$('.lead').innerHTML}</b><span>${$('#page h1').innerHTML}</span>`;
+  photo(); onScroll();
 }
 // The course the app opens on: your round, else the closest, else the last one played, else Harding Park.
 const HOME = 'w16753068';
@@ -55,7 +72,7 @@ function featured() {
 // The featured course from above. Until its photo arrives, the built-in one is shown out of focus.
 let shown = HOME, wanted = '', photoURL = '';
 async function photo() {
-  const c = featured()?.c, el = $('#page'); if (!c) return;
+  const c = featured()?.c, el = document.documentElement; if (!c) return;
   el.classList.toggle('soft', shown !== c.id);
   if (shown === c.id) { wanted = c.id; return; }
   if (wanted === c.id) return;
@@ -73,7 +90,7 @@ async function photo() {
 const hero = (title, lead, sub, btns = '', cls = '') => `<header class="hero ${cls}"><div class="text"><h1>${title}</h1><p class="lead num">${lead}</p>${sub ? `<p>${sub}</p>` : ''}${btns ? `<div class="btns">${btns}</div>` : ''}</div></header>`;
 function coursesPage() {
   const a = db.active;
-  const f = featured(), top = a ? hero('Round in progress', esc(a.name), `Hole ${a.holes[a.i].ref}, ${a.holes.filter(h => h.s).length} of ${a.holes.length} scored`, '<button class="btn go" data-a="resume">Resume round</button>', 'tall')
+  const f = featured(), top = a ? hero('Round in progress', esc(findCourse(a.course)?.name || a.name), `Hole ${a.holes[a.i].ref}, ${a.holes.filter(h => h.s).length} of ${a.holes.length} scored`, '<button class="btn go" data-a="resume">Resume round</button>', 'tall')
     : f ? hero(f.why, esc(f.c.name), [f.c.holes.length + ' holes', 'Par ' + f.c.par, f.c.county].filter(Boolean).join(', '), `<button class="btn go" data-a="setup" data-v="${esc(f.c.id)}">Play here</button>`, 'tall') : hero('Free Birdie', 'Courses', '');
   return `${top}<div class="body">
   <div class="bar"><input id="q" type="search" placeholder="Search courses" aria-label="Search courses" value="${esc(query)}"><button class="btn" data-a="near">Near me</button></div>
@@ -246,7 +263,7 @@ const pad = () => ({ top: $('#top').offsetHeight + 48, bottom: wide() ? 48 : $('
 function openRound() {
   course = findCourse(R().course);
   if (!course) return toast('That course is no longer saved on this phone.');
-  $('#round').hidden = false; layers();
+  $('#round').hidden = false; if (drawn) drawer(false); layers();
   manual = null; gps = null; atGreen = -1;
   if (!map) makeMap(); else { map.resize(); drawCourse(); }
   startGPS(); wake(); goHole(R().i); weather();
@@ -529,9 +546,159 @@ function validBackup(d) {
   return d && Array.isArray(d.bag) && d.bag.every(c => typeof c.name === 'string' && num(c.yd)) && Array.isArray(d.rounds) && d.rounds.every(r => typeof r.name === 'string' && num(r.date) && (r.rating == null || HC.validRating(r.rating) && num(r.rating.cr) && num(r.rating.slope)) && opt(r.ch) && Array.isArray(r.holes) && r.holes.every(h => num(h.ref) && num(h.yd) && opt(h.par) && opt(h.s) && opt(h.p) && Array.isArray(h.shots) && h.shots.every(s => pt(s.at) && (s.aim == null || pt(s.aim)) && typeof s.club === 'string') && (h.end == null || pt(h.end))));
 }
 
+// ---------- tab bar, drawer and gestures ----------
+const NAMES = Object.keys(TABS), calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches, clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+const parts = ds => `<svg viewBox="0 0 24 24" aria-hidden="true">${ds.map(d => `<path d="${d}"/>`).join('')}</svg>`;
+const TABICON = { courses: parts(['M6 21V3', 'M6 3l12 5-12 5']), rounds: parts(['M4 6h.01M9 6h11', 'M4 12h.01M9 12h11', 'M4 18h.01M9 18h11']), bag: parts(['M9 9V3M12 9V5M15 9V3', 'M7 9h10v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2zM7 14h10']), stats: parts(['M5 20v-7', 'M12 20V4', 'M19 20v-11']), more: parts(['M4 7h16', 'M4 12h16', 'M4 17h16']) };
+function tabBar() {
+  const k = $('#keys');
+  if (!k.children.length) k.innerHTML = `<i id="dot"></i>${NAMES.map(t => `<button data-a="tab" data-v="${t}">${TABICON[t]}<span>${TABS[t]}</span></button>`).join('')}<button data-a="more" aria-label="Menu" aria-expanded="false" aria-controls="menu">${TABICON.more}</button>`;
+  k.querySelectorAll('[data-a=tab]').forEach(b => { const on = b.dataset.v === tab; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
+  dot(NAMES.indexOf(tab));
+}
+const dot = i => $('#keys').style.setProperty('--i', i);
+
+// Moves an element sideways. A newer move on the same element replaces the older one.
+const moves = new WeakMap();
+function move(el, x, ms = 0) {
+  const id = {}; moves.set(el, id); if (calm()) ms = 0;
+  el.style.transition = ms ? `transform ${ms}ms cubic-bezier(.2,.8,.2,1)` : 'none'; el.style.transform = `translateX(${x}px)`;
+  const end = () => { const ok = moves.get(el) === id; if (ok && !x) el.style.transition = el.style.transform = ''; return ok; };
+  return ms ? new Promise(r => setTimeout(() => r(end()), ms)) : Promise.resolve(end());
+}
+const slideIn = (el, from, ms = 240) => { move(el, from); el.offsetWidth; return move(el, 0, ms); };
+function showTab(v, from = 0) { if (v !== tab) { tab = v; page(); scrollTo(0, 0); onScroll(); if (from) slideIn($('#page'), from); } }
+
+// Scrolling down shrinks the tab bar; scrolling up brings it back. The hero title hands over to the small one.
+let lastY = 0;
+function onScroll() {
+  const max = document.documentElement.scrollHeight - innerHeight, y = clamp(scrollY, 0, Math.max(0, max)), d = y - lastY, lead = $('.lead'), root = document.documentElement.classList;
+  if (y < 48) root.remove('mini'); else if (Math.abs(d) > 4 && y < max) root.toggle('mini', d > 0);
+  if (Math.abs(d) > 4 || y < 48) lastY = y;
+  if (!lead) return;
+  const bar = $('#bar'), p = clamp((bar.offsetTop + bar.offsetHeight + 24 - lead.getBoundingClientRect().bottom) / 48, 0, 1);
+  lead.style.opacity = 1 - p; bar.style.opacity = p; bar.classList.toggle('on', p > 0);
+}
+addEventListener('scroll', () => { if (grown) shrink(); onScroll(); }, { passive: true });
+addEventListener('resize', () => { onScroll(); if (drawn) push(1); });
+
+// The tab bar grows into a menu: everything from the menu button, or one tab's shortcuts when it is held.
+function shortcuts(k) {
+  const f = featured(), last = db.rounds.length - 1, play = db.active ? ['Resume round', 'resume'] : f && [`Play ${f.c.name}`, 'setup', f.c.id], near = ['Courses near me', 'nearby'], card = last >= 0 && ['Last scorecard', 'card', last], hc = ['How the handicap works', 'hcinfo'], club = ['Add a club', 'newclub'];
+  return { more: [play, near, card, club, ['Settings and more', 'drawer']], courses: [play, ['Search courses', 'search'], near], rounds: [card, ['Export backup', 'export'], ['Import backup', 'import']], bag: [club, [`Turn automatic updates ${db.auto ? 'off' : 'on'}`, 'auto', 'menu']], stats: [card, hc] }[k].filter(Boolean);
+}
+function grow(k) {
+  grown = k; document.documentElement.classList.remove('mini');
+  $('#menu').innerHTML = `<p class="small">${k === 'more' ? 'Menu' : TABS[k] + ' shortcuts'}</p>${shortcuts(k).map(([l, a, v]) => `<button data-a="${a}" ${v != null ? `data-v="${esc(v)}"` : ''}>${esc(l)}</button>`).join('')}`;
+  $('#tabs').classList.add('open'); $('[data-a=more]').setAttribute('aria-expanded', 'true'); $('[data-a=more]').setAttribute('aria-label', 'Close menu');
+  $('#veil').hidden = false; $('#veil').style.opacity = ''; layers(); $('#menu button').focus({ preventScroll: true });
+}
+function shrink() {
+  if (!grown) return; grown = '';
+  $('#tabs').classList.remove('open'); const m = $('[data-a=more]'); m.setAttribute('aria-expanded', 'false'); m.setAttribute('aria-label', 'Menu');
+  if ($('#menu').contains(document.activeElement)) m.focus({ preventScroll: true });
+  $('#veil').hidden = !drawn; layers(); setTimeout(() => { if (!grown) $('#menu').innerHTML = ''; }, 260);
+}
+
+// The drawer pushes the page aside. p runs from 0 (closed) to 1 (open).
+function drawerPage() {
+  const sw = (a, on, t, s) => `<button class="row" role="switch" aria-checked="${on}" data-a="${a}" data-v="drawer"><span class="pair"><b>${t}</b><span class="dim sub">${s}</span></span><span class="switch"></span></button>`, go = (a, t) => `<button class="row" data-a="${a}"><b class="pair">${t}</b>${ICON.next}</button>`;
+  $('#drawer').innerHTML = `<div class="head"><h3>Free Birdie</h3><button class="sq" data-a="undraw" aria-label="Close">${ICON.close}</button></div>
+  <h2>Settings</h2><div class="card">${sw('auto', db.auto, 'Automatic bag updates', `After ${G.AUTO_SHOTS} tracked shots per club`)}${sw('spread', db.spread, 'Show shot spread', 'The dashed outline on the map')}</div>
+  <h2>Your data</h2><div class="card">${go('export', 'Export backup')}${go('import', 'Import backup')}</div>
+  <h2>Help</h2><div class="card">${go('gestures', 'Gestures')}${go('hcinfo', 'How the handicap works')}</div>
+  <p class="small">Rounds live only on this phone.</p>`;
+}
+function push(p, ms = 0) {
+  const d = $('#drawer'), w = d.offsetWidth; $('#veil').style.transition = ms && !calm() ? `opacity ${ms}ms` : 'none'; $('#veil').style.opacity = p;
+  return Promise.all([...['#page', '#tabs', '#bar'].map(s => move($(s), p * w, ms)), move(d, (p - 1) * w || 0, ms)]);
+}
+function openDrawer() { if ($('#drawer').hidden) { drawerPage(); $('#drawer').hidden = false; push(0); $('#drawer').offsetWidth; } $('#veil').hidden = false; }
+async function drawer(on) {
+  if (on) openDrawer(); const was = drawn; drawn = on; layers();
+  if (on) $('#drawer').focus({ preventScroll: true }); else if (was) $('[data-a=more]').focus({ preventScroll: true });
+  const [ok] = await push(+on, 280);
+  if (ok && !on && !drawn) { $('#drawer').hidden = true; $('#veil').hidden = !grown; $('#veil').style.opacity = ''; }
+}
+
+// One sideways swipe at a time. Where it starts decides what it does; the map keeps its own gestures.
+let sw = null, mute = false, hold = 0;
+function zone(t) {
+  if (t.closest('#sheet')) return 'sheet';
+  if (drawn) return 'drawer';
+  if (grown) return '';
+  if (t.closest('#round')) return t.closest('.pane') ? 'round' : '';
+  return t.closest('#page') ? 'tabs' : '';
+}
+// Shows the neighboring tab beside this one while swiping. It is only a picture until the swipe is finished.
+let peeked = '';
+function peek(t) {
+  if (t === peeked) return; peeked = t; $('#peek').hidden = !t;
+  $('#peek').innerHTML = t ? pageOf(t).replace(/ id="[^"]*"/g, '') : '';
+}
+function dragTo(s) {
+  const dx = s.dx, w = innerWidth, i = NAMES.indexOf(tab);
+  if (s.z === 'sheet') return move($('#sheet'), Math.max(0, dx));
+  if (s.z === 'round') return move($('#round'), Math.max(0, dx));
+  if (s.z === 'drawer') return push(clamp(1 + dx / $('#drawer').offsetWidth, 0, 1));
+  if (!i && dx > 0) { openDrawer(); move($('#page'), 0); return push(clamp(dx / $('#drawer').offsetWidth, 0, 1)); }
+  if (!$('#drawer').hidden) { push(0); $('#drawer').hidden = $('#veil').hidden = true; }
+  const to = NAMES[i - Math.sign(dx)] || ''; peek(to); if (to) move($('#peek'), dx - Math.sign(dx) * w);
+  dot(clamp(i - dx / w, 0, NAMES.length - 1)); return move($('#page'), to ? dx : dx * .25);
+}
+async function drop(s, cancel) {
+  $('#keys').classList.remove('drag');
+  const dx = s.dx, w = innerWidth, far = !cancel && (Math.abs(dx) > Math.min(w * .3, 140) || Math.abs(s.v) > .4 && Math.abs(dx) > 32 && s.v * dx > 0), i = NAMES.indexOf(tab);
+  if (s.z === 'sheet') {
+    const el = $('#sheet'); if (!far || dx < 0) return move(el, 0, 200);
+    if (await move(el, w, 160)) { const more = trail.length; goBack(); more ? slideIn(el, -48) : move(el, 0); }
+  } else if (s.z === 'round') {
+    const el = $('#round'); if (!far || dx < 0) return move(el, 0, 200);
+    if (await move(el, w, 160)) { closeRound(); move(el, 0); toast('Round saved. Resume any time.'); }
+  } else if (s.z === 'drawer') drawer(!(far && dx < 0));
+  else if (!i && dx > 0) drawer(far);
+  else {
+    const to = NAMES[i - Math.sign(dx)], el = $('#page');
+    const go = far && to, side = Math.sign(dx) * w;
+    dot(go ? NAMES.indexOf(to) : i); if (to) move($('#peek'), go ? 0 : -side, 200);
+    if (await move(el, go ? side : 0, 200)) { if (go) { showTab(to); move(el, 0); } peek(''); }
+  }
+}
+document.addEventListener('pointerdown', e => {
+  if (!e.isPrimary) { if (sw?.on) drop(sw, true); sw = null; clearTimeout(hold); return; }
+  mute = false; clearTimeout(hold); if (sw?.on) drop(sw, true); sw = null;
+  const b = e.target.closest('#keys [data-a=tab]');
+  if (b && !grown) hold = setTimeout(() => { mute = true; hold = 0; grow(b.dataset.v); }, 450);
+  if (e.pointerType === 'mouse') return;
+  const z = zone(e.target); if (z || b) sw = { z, x: e.clientX, y: e.clientY, dx: 0, v: 0, t: e.timeStamp, id: e.pointerId };
+}, true);
+document.addEventListener('pointermove', e => {
+  if (!sw || e.pointerId !== sw.id) return;
+  const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+  if (Math.hypot(dx, dy) > 10) clearTimeout(hold);
+  if (!sw.on) {
+    if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx) || !sw.z) return void (Math.hypot(dx, dy) > 10 && (sw = null));
+    if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if (dx < 0 && (sw.z === 'sheet' || sw.z === 'round')) return void (sw = null);
+    sw.on = mute = true; sw.x += Math.sign(dx) * 12; $('#keys').classList.add('drag'); if (sw.z === 'round') page();
+    // Panels redraw as GPS updates, so follow the finger from an element that stays.
+    try { $({ sheet: '#sheet', round: '#round', tabs: '#page', drawer: '#veil' }[sw.z]).setPointerCapture(e.pointerId); } catch { /* finger already lifted */ }
+  }
+  const nx = e.clientX - sw.x, dt = e.timeStamp - sw.t; if (dt > 0) { sw.v = sw.v * .4 + (nx - sw.dx) / dt * .6; sw.t = e.timeStamp; }
+  sw.dx = nx; dragTo(sw);
+});
+for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, e => { clearTimeout(hold); if (!sw || e.pointerId !== sw.id) return; const s = sw; sw = null; if (e.timeStamp - s.t > 100) s.v = 0; if (s.on) drop(s, k === 'pointercancel'); });
+// Lifting the finger after a hold or a swipe is not a tap.
+document.addEventListener('click', e => { if (mute && e.detail) { e.stopPropagation(); e.preventDefault(); } mute = false; }, true);
+$('#tabs').addEventListener('contextmenu', e => { const b = e.target.closest('[data-a=tab]'); if (!b) return; e.preventDefault(); clearTimeout(hold); if (!grown) grow(b.dataset.v); });
+$('#veil').addEventListener('click', () => { if (grown) shrink(); else drawer(false); });
+
 // ---------- actions ----------
 const act = {
-  tab: v => { tab = v; page(); scrollTo(0, 0); }, close, resume: openRound, setup, start: id => start(id),
+  tab: v => { shrink(); if (v === tab) return scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); showTab(v, 48 * Math.sign(NAMES.indexOf(v) - NAMES.indexOf(tab))); },
+  close, back: goBack, resume: openRound, setup, more: () => grown ? shrink() : grow('more'), drawer: () => drawer(true), undraw: () => drawer(false),
+  search: () => { showTab('courses'); $('#q').focus(); }, nearby: () => { showTab('courses'); act.near(); }, newclub: () => { showTab('bag'); $('#newclub').focus(); },
+  gestures: () => sheet(`<h3>Gestures</h3><div class="card">${[['Swipe left or right', 'Move between tabs. On Courses, swipe right for settings.'], ['Hold a tab', 'See shortcuts for it.'], ['Swipe right on a sheet', 'Go back.'], ['Swipe right on a hole panel', 'Leave the round and resume later. Swiping the map still moves the map.'], ['Tap the current tab', 'Jump to the top.']].map(([a, b]) => `<div class="row"><span class="pair"><b>${a}</b><span class="dim sub">${b}</span></span></div>`).join('')}</div><p class="sub">Everything here also has a button, so you never need a gesture.</p>`), start: id => start(id),
   start2: (id, el) => begin(findCourse(id), el.dataset.tee, +el.dataset.from),
   chip: (v, el) => {
     el.parentNode.querySelectorAll('.chip').forEach(c => { c.classList.toggle('on', c === el); c.setAttribute('aria-pressed', c === el); });
@@ -549,7 +716,7 @@ const act = {
   menu: () => sheet(`<h3>${esc(R().name)}</h3><div class="btns col"><button class="btn" data-a="holes">Scorecard</button>${played(R().course) ? `<button class="btn" data-a="history" data-v="${esc(R().course)}">Your history here</button>` : ''}<button class="btn" data-a="leave">Leave and resume later</button><button class="btn go" data-a="finish">Finish round</button><button class="btn bad" data-a="discard">Discard round</button></div>`),
   leave: () => { close(); closeRound(); },
   finish: () => { if (!total(R()).n) return toast('Enter at least one score first.'); const { i, wind, wx, ...r } = R(); db.rounds.push(r); db.active = null; save(); const ch = autoBag(); tab = 'rounds'; closeRound(); cardSheet(r, db.rounds.length - 1); if (ch.length) toast(`Bag updated: ${ch.join(', ')}`); },
-  auto: () => { db.auto = !db.auto; save(); const ch = autoBag(); page(); $('[data-a=auto]').focus(); if (ch.length) toast(`Bag updated: ${ch.join(', ')}`); },
+  auto: v => { db.auto = !db.auto; save(); const ch = autoBag(); page(); if (v === 'drawer') drawerPage(); $(`${v === 'drawer' ? '#drawer' : '#page'} [data-a=auto]`)?.focus(); if (ch.length || v === 'menu') toast(ch.length ? `Bag updated: ${ch.join(', ')}` : `Automatic updates ${db.auto ? 'on' : 'off'}`); },
   discard: () => confirmSheet('Discard this round?', 'Its scores and shots will be deleted.', 'discard2', '', 'Discard'), discard2: () => { db.active = null; save(); close(); closeRound(); },
   wind: () => windSheet(),
   setwind: async v => { R().wind = v; save(); refresh(); if (v === 'auto' && !live()) await weather(true); if (!$('#sheet').hidden && $('[data-a=setwind]')) { windSheet(); $(`[data-a=setwind][data-v=${v}]`).focus(); } },
@@ -557,7 +724,7 @@ const act = {
   plan: () => { if (onGreen) act.green(); planSheet(); },
   useclub: i => { const p = planFor(db.bag[i]); plan = +i; target = p.to; aimed = true; close(); refresh(); },
   autoclub: () => { plan = null; target = null; close(); refresh(); },
-  spread: () => { db.spread = !db.spread; save(); refresh(); planSheet(); $('[data-a=spread]').focus(); },
+  spread: v => { db.spread = !db.spread; save(); refresh(); if (v === 'drawer') drawerPage(); else planSheet(); $(`${v === 'drawer' ? '#drawer' : '#sheet'} [data-a=spread]`).focus(); },
   history: historySheet,
   gpsinfo: () => sheet(gpsErr.includes('blocked') ? `<h3>Turn on location</h3><p>1. Open iPhone Settings, then Privacy &amp; Security, then Location Services.</p><p>2. Tap Safari Websites, choose While Using the App and turn on Precise Location.</p><p>3. In Safari, tap the page menu beside the address, open Website Settings, and set Location to Allow.</p><p>Until then, drag the orange dot to your position.</p><div class="btns"><button class="btn go" data-a="retry">Try again</button></div>` : `<h3>Your position</h3><p>${esc(origin().msg)}.</p><p>Yardages follow your GPS on the course. When GPS isn't available, drag the orange dot to where you are.</p><div class="btns"><button class="btn go" data-a="retry">Restart GPS</button></div>`),
   retry: () => { close(); manual = null; startGPS(); refresh(); },
@@ -569,7 +736,7 @@ const act = {
   filter: v => { db.all = !!v; save(); page(); },
   setpar: v => { const s = S(), n = +v; if (ed.s === s.par) ed.s = n; s.par = n; (db.pars[course.id] ||= {})[s.ref] = n; G.fillPar(course, db.pars[course.id]); if (n < 4) ed.fw = ''; save(); scoreSheet(false); refresh(); },
   fw: v => { ed.fw = ed.fw === v ? '' : v; scoreSheet(false); },
-  savescore: () => { Object.assign(S(), ed); save(); close(); if (R().i < course.holes.length - 1) goHole(R().i + 1); else { refresh(); act.menu(); } },
+  savescore: () => { Object.assign(S(), ed); save(); close(); if (R().i < course.holes.length - 1) goHole(R().i + 1); else { refresh(); run('menu'); } },
   card: i => cardSheet(db.rounds[i], +i),
   delround: i => confirmSheet('Delete this round?', 'This cannot be undone.', 'delround2', i, 'Delete'), delround2: i => { db.rounds.splice(i, 1); save(); close(); page(); },
   use: i => { db.bag[i].yd = rd(median(tracked()[db.bag[i].name])); save(); page(); },
@@ -593,10 +760,10 @@ const act = {
     }; i.click();
   },
 };
-document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el && !el.disabled) act[el.dataset.a](el.dataset.v, el); });
+document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el || el.disabled) return; if (el.closest('#menu')) shrink(); run(el.dataset.a, el.dataset.v, el); });
 document.addEventListener('input', e => { if (e.target.id === 'q') { query = e.target.value; online = null; relist(); } });
 document.addEventListener('change', e => { const i = e.target.dataset.club; if (i != null) { db.bag[i].yd = Math.max(0, Math.min(400, rd(+e.target.value) || 0)); e.target.value = db.bag[i].yd; save(); } });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); if (e.key === 'Enter' && e.target.id === 'q' && query.trim()) find(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#sheet').hidden) close(); else if (grown) shrink(); else if (drawn) drawer(false); } if (e.key === 'Enter' && e.target.id === 'q' && query.trim()) find(); });
 $('#shade').addEventListener('click', close);
 
 try { courses = (await getJSON('data/bay-area.json')).map(G.unpack); } catch { toast('Course data did not load. Reload the page to try again.'); }

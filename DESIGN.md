@@ -56,6 +56,21 @@ Every tab opens with a real aerial of the featured course, edge to edge and unde
 
 Each higher layer is more solid. Glass never sits on glass, so buttons inside a panel are solid. Text on layers 2 and 3 passes 4.5:1 even over pure white or black. The map tools share one panel to keep live blurs few. Increased contrast and reduced transparency settings turn all of it solid.
 
+## Tab bar and gestures
+| Behavior | Rule |
+|---|---|
+| Floating pill | One glass bar. A highlight slides to the chosen tab and follows a swipe |
+| Shrinks on scroll | Down: icons only, still 48 px each. Up, or near the top: full size |
+| Grows into a menu | The menu button opens it upward; the button becomes the close button |
+| Hold for shortcuts | Holding a tab opens the same menu with that tab's shortcuts |
+| Swipe between tabs | The next tab follows the finger. A short, slow swipe springs back |
+| Drawer | Swipe right on Courses, or Menu, Settings and more. Pushes the page aside |
+| Collapsing title | The hero title fades into a small glass title as it leaves the screen |
+| Swipe back | Right on a sheet goes back one step, right on a hole panel leaves the round. Never on the map, where dragging aims and pans |
+| Animated icons | Each acts out its meaning once when chosen, under 0.8 s |
+
+Every gesture has a visible button that does the same thing. With Reduce Motion on, nothing animates.
+
 ## Ambient light
 The hero photo, blurred until only its color is left, glows behind the page, so each course tints the app. It is decoration and never carries meaning.
 

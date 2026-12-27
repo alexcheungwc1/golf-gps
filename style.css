@@ -4,9 +4,9 @@
   /* 8-point grid. --s1 is the one half step, for a label and its value. */
   --s1:4px;--s2:8px;--s4:16px;--s6:24px;--s8:32px;--s12:48px;
   /* Type scale: size, then line height, which lands on the grid (or a half step). */
-  --t-display:3.765rem;--t-hero:2.824rem;--t-title:2rem;--t-title2:1.294rem;--t-body:1rem;--t-sub:.882rem;--t-foot:.765rem;
-  --l-display:1;--l-hero:1;--l-title:1.1765;--l-title2:1.2728;--l-body:1.4118;--l-sub:1.3334;--l-foot:1.2308;
-  --r-control:16px;--r-surface:24px;--r-full:999px;
+  --t-display:3.765rem;--t-hero:2.824rem;--t-title:2rem;--t-title2:1.294rem;--t-body:1rem;--t-sub:.882rem;--t-foot:.765rem;--t-tab:min(.765rem,16px);
+  --l-display:1;--l-hero:1;--l-title:1.1765;--l-title2:1.2728;--l-body:1.4118;--l-sub:1.3334;--l-foot:1.2308;--l-tab:1.2308;
+  --r-control:16px;--r-surface:24px;--r-pill:40px;--r-full:999px;
   --tap:48px;--row:56px;--rail:96px;--nav:72px;--margin:var(--s4);--col:640px;
   --bg:#f1f4f1;--card:#ffffff;--fill:#e6ebe7;--line:#cbd5ce;--txt:#121a15;--dim:#3f4d46;
   --accent:#085a30;--on-accent:#ffffff;--warn:#7d4300;--bad:#b3261e;--inv:#121a15;--on-inv:#ffffff;
@@ -28,7 +28,7 @@
 
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
-html{font-size:106.25%;height:100%;-webkit-text-size-adjust:100%}
+html{font-size:106.25%;height:100%;overflow-x:hidden;-webkit-text-size-adjust:100%}
 /* On iPhone and iPad, 1rem follows the text size chosen in Settings. */
 @supports (font:-apple-system-body){@media (hover:none) and (pointer:coarse){html{font:-apple-system-body}}}
 body{height:100%;background:var(--bg);color:var(--txt);font-family:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;font-size:var(--t-body);line-height:var(--l-body);overscroll-behavior:none}
@@ -66,7 +66,7 @@ p,.dim{color:var(--dim)}
 .hero .btns{padding-top:var(--s2)}
 
 /* Ambient light: the same photo, blurred until only its color is left, glows behind every page. */
-#page::before{content:"";position:fixed;inset:calc(-1*var(--s12));z-index:-1;pointer-events:none;background:var(--photo) center/cover,url(hero.jpg) center/cover;filter:blur(48px) saturate(1.8) brightness(var(--glow-light));opacity:var(--glow)}
+#glow{position:fixed;inset:calc(-1*var(--s12));z-index:-1;pointer-events:none;background:var(--photo) center/cover,url(hero.jpg) center/cover;filter:blur(48px) saturate(1.8) brightness(var(--glow-light));opacity:var(--glow)}
 /* Keeps the white clock and battery readable when the app fills the whole iPhone screen. */
 body::before{content:"";position:fixed;inset:0 0 auto;z-index:6;height:var(--st);pointer-events:none;background:linear-gradient(#07150dcc,#07150d99)}
 
@@ -109,9 +109,60 @@ input.num{width:5rem;flex:none;padding-inline:var(--s2);text-align:center}
 
 /* Navigation */
 .pane,#tabs{background:var(--g2);-webkit-backdrop-filter:blur(24px) saturate(1.8);backdrop-filter:blur(24px) saturate(1.8);border-radius:var(--r-surface);box-shadow:inset 0 1px 0 var(--edge),inset 0 0 0 1px var(--rim),var(--e2)}
-#tabs{position:fixed;z-index:2;left:calc(var(--sl) + var(--s4));right:calc(var(--sr) + var(--s4));bottom:max(var(--s2),calc(var(--sb) - var(--s2)));max-width:480px;margin:0 auto;display:flex;gap:var(--s1);padding:var(--s2);border-radius:var(--r-full)}
-#tabs button{flex:1;min-width:0;min-height:var(--row);border-radius:var(--r-full);display:grid;place-items:center;align-content:center;font-size:var(--t-foot);line-height:var(--l-foot);font-weight:600;color:var(--dim)}
-#tabs .on{color:var(--accent);background:var(--fill)}
+#tabs{position:fixed;z-index:2;left:0;right:0;bottom:max(var(--s2),calc(var(--sb) - var(--s2)));width:min(100% - var(--sl) - var(--sr) - var(--s8),480px);margin:0 auto;padding:var(--s2);border-radius:var(--r-pill);transition:width .28s cubic-bezier(.2,.8,.2,1),border-radius .28s;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#keys{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--s1);--i:0}
+#keys button{position:relative;z-index:1;grid-row:1;min-width:0;min-height:var(--row);border-radius:var(--r-full);display:grid;place-items:center;align-content:center;font-size:var(--t-tab);line-height:var(--l-tab);font-weight:600;color:var(--dim);transition:min-height .28s,color .2s}
+#keys button:first-of-type{grid-area:1/1!important}
+#keys span{max-height:24px;overflow:hidden;transition:max-height .28s,opacity .2s}
+#keys .on{color:var(--accent)}
+#dot{grid-area:1/1;border-radius:var(--r-full);background:var(--fill);transform:translateX(calc(var(--i)*(100% + var(--s1))));transition:transform .32s cubic-bezier(.3,1.3,.5,1)}
+.drag #dot{transition:none}
+.mini #tabs{width:min(100% - var(--sl) - var(--sr) - var(--s8),288px)}
+.mini #keys button{min-height:var(--tap)}
+.mini #keys span{max-height:0;opacity:0}
+
+/* The bar grows upward into a menu */
+#grow{display:grid;grid-template:minmax(0,0fr)/minmax(0,1fr);transition:grid-template-rows .28s cubic-bezier(.2,.8,.2,1)}
+#menu{min-height:0;overflow:hidden;visibility:hidden;opacity:0;transition:opacity .2s,visibility .28s;display:grid}
+#menu p{padding:var(--s2) var(--s4)}
+#menu button{min-height:var(--tap);padding:var(--s2) var(--s4);border-radius:var(--r-control);text-align:left;font-weight:600;overflow-wrap:anywhere}
+#menu button:active{background:var(--fill)}
+#tabs.open{z-index:4;border-radius:var(--r-surface)}
+.open #grow{grid-template-rows:minmax(0,1fr)}
+.open #menu{visibility:visible;opacity:1;padding-bottom:var(--s2)}
+#veil{position:fixed;inset:0;z-index:3;background:#07150d66;touch-action:none}
+
+/* Tab icons act out what they are when chosen */
+#keys path{transform-box:fill-box;transition:transform .28s,opacity .2s}
+.on[data-v=courses] path+path{transform-origin:left;animation:wave .7s}
+.on[data-v=rounds] path{animation:write .4s backwards}
+.on[data-v=bag] path:first-child{animation:pull .5s}
+.on[data-v=stats] path{transform-origin:bottom;animation:rise .5s backwards}
+.on[data-v=rounds] path:nth-child(2),.on[data-v=stats] path:nth-child(2){animation-delay:.08s}
+.on[data-v=rounds] path:nth-child(3),.on[data-v=stats] path:nth-child(3){animation-delay:.16s}
+.open [data-a=more] path{transform-origin:center}
+.open [data-a=more] path:first-child{transform:translateY(5px) rotate(45deg)}
+.open [data-a=more] path:nth-child(2){opacity:0}
+.open [data-a=more] path:last-child{transform:translateY(-5px) rotate(-45deg)}
+@keyframes wave{30%{transform:skewY(14deg) scaleX(.8)}65%{transform:skewY(-10deg) scaleX(1.05)}}
+@keyframes write{from{transform:translateX(-8px);opacity:0}}
+@keyframes pull{40%{transform:translateY(-4px)}70%{transform:translateY(1px)}}
+@keyframes rise{from{transform:scaleY(.1)}70%{transform:scaleY(1.12)}}
+
+/* The hero title collapses into this */
+#bar{position:fixed;z-index:2;top:calc(var(--st) + var(--s2));left:var(--margin);right:var(--margin);max-width:480px;margin:0 auto;padding:var(--s2) var(--s4);opacity:0;visibility:hidden;pointer-events:none}
+#bar.on{visibility:visible}
+#bar b,#bar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bar small{font-size:var(--t-sub);line-height:var(--l-sub)}
+
+/* The next tab, shown while it is being swiped in */
+#peek{position:fixed;inset:0;overflow:hidden}
+
+/* Drawer: pushes the page to the side */
+#drawer{position:fixed;inset:0 auto 0 0;z-index:4;width:min(82%,336px);overflow:auto;overscroll-behavior:contain;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s4);align-content:start;padding:calc(var(--st) + var(--s4)) var(--s4) calc(var(--sb) + var(--s6)) calc(var(--sl) + var(--s4));background:var(--g3);box-shadow:inset -1px 0 0 var(--rim);outline:0}
+#drawer h2{font-size:var(--t-body);line-height:var(--l-body);padding-top:var(--s2)}
+/* Sideways swipes belong to the app; up and down still scroll. */
+#page,#sheet,#drawer,#round .pane,.tw.fit{touch-action:pan-y pinch-zoom}
 
 /* Stats */
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2)}
@@ -181,7 +232,7 @@ input.num{width:5rem;flex:none;padding-inline:var(--s2);text-align:center}
 #shade{position:fixed;inset:0;background:#07150d99;z-index:8}
 #sheet{position:fixed;inset:auto 0 0;z-index:9;max-width:640px;max-height:88%;margin:0 auto;overflow:auto;background:var(--g3);-webkit-backdrop-filter:blur(32px) saturate(1.8);backdrop-filter:blur(32px) saturate(1.8);box-shadow:inset 0 1px 0 var(--edge),var(--e3);border-radius:var(--r-surface) var(--r-surface) 0 0;padding:var(--s4) calc(var(--margin) + var(--sr)) calc(var(--sb) + var(--s4)) calc(var(--margin) + var(--sl));outline:0}
 .head{display:flex;align-items:start;justify-content:space-between;gap:var(--s4)}
-.head h3{padding-top:var(--s2)}
+.head h3{padding-top:var(--s2);flex:1}
 .head .sq{border-radius:var(--r-full);background:var(--fill);color:var(--txt)}
 #sheet .row{padding:var(--s2) var(--s4);background:none}
 .step{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s2)}
@@ -212,8 +263,14 @@ td button{width:100%;min-width:var(--tap);min-height:var(--tap);color:var(--acce
 }
 @media (min-width:840px){
   :root{--col:864px}
-  #tabs{inset:0 auto 0 calc(var(--sl) + var(--s2));width:var(--rail);height:max-content;margin:auto 0;flex-direction:column;border-radius:var(--r-surface)}
-  #tabs button{flex:none;border-radius:var(--r-control)}
+  #tabs,.mini #tabs{inset:0 auto 0 calc(var(--sl) + var(--s2));width:max-content;height:max-content;margin:auto 0;display:flex;flex-direction:row-reverse;border-radius:var(--r-surface)}
+  #keys{grid-template-columns:80px}
+  #keys button,.mini #keys button{grid-row:auto;min-height:var(--row);border-radius:var(--r-control)}
+  .mini #keys span{max-height:24px;opacity:1}
+  #dot{grid-area:1/1;border-radius:var(--r-control);transform:translateY(calc(var(--i)*(100% + var(--s1))))}
+  #grow,.open #grow{display:block;width:0;overflow:hidden;transition:width .28s}
+  .open #grow{width:256px}
+  #menu{width:256px}
   .hero .text,.body{padding-left:max(calc(var(--rail) + var(--sl) + var(--s8)),calc(50% - var(--col)/2))}
   .body{padding-bottom:calc(var(--sb) + var(--s8))}
   .wide{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -226,4 +283,4 @@ td button{width:100%;min-width:var(--tap);min-height:var(--tap);color:var(--acce
   #tools button+button{border-top:0;border-left:1px solid var(--line)}
   .maplibregl-ctrl-bottom-right{right:auto!important;left:var(--sl)!important}
 }
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (prefers-reduced-motion:reduce){*,::before,::after{transition:none!important;animation:none!important}}
